@@ -89,28 +89,8 @@ func printFunctionTree(fn *ssa.Function, indent string, visited map[*ssa.Functio
 			childIndent, connector, b.Index, b.Comment, len(b.Preds), len(b.Succs))
 		instrIndent := childIndent + edge
 
-		if vars := blockUsedInputs(b); len(vars) > 0 {
-			fmt.Printf(`%s│   • input: `, instrIndent)
-			for j, v := range vars {
-				if j > 0 {
-					fmt.Print(`, `)
-				}
-				fmt.Printf(`[%T] %s : %s`, v, v.Name(), v.Type())
-			}
-			fmt.Println()
-		}
-
-		for j, instr := range b.Instrs {
-			connector := `├─`
-			if j == len(b.Instrs)-1 && len(fn.AnonFuncs) == 0 {
-				connector = `└─`
-			}
-			valTag := ``
-			if val, ok := instr.(ssa.Value); ok {
-				valTag = fmt.Sprintf(` [Value: %s : %s]`, val.Name(), val.Type())
-			}
-			fmt.Printf("%s%s [%T] %s%s\n", instrIndent, connector, instr, instr.String(), valTag)
-		}
+		printBlockUsedInputs(instrIndent, false, b)
+		printInstructions(instrIndent, len(fn.AnonFuncs) == 0, b.Instrs)
 	}
 
 	for j, anon := range fn.AnonFuncs {
@@ -142,4 +122,43 @@ func blockUsedInputs(b *ssa.BasicBlock) (usedInBlock []ssa.Value) {
 		}
 	}
 	return usedInBlock
+}
+
+func printBlockUsedInputs(indent string, last bool, b *ssa.BasicBlock) {
+	connector := `│ `
+	if last {
+		connector = `  `
+	}
+	if vars := blockUsedInputs(b); len(vars) > 0 {
+		fmt.Printf(`%s%s  • input: `, indent, connector)
+		for j, v := range vars {
+			if j > 0 {
+				fmt.Print(`, `)
+			}
+			fmt.Printf(`[%T] %s : %s`, v, v.Name(), v.Type())
+		}
+		fmt.Println()
+	}
+}
+
+func printInstructions(indent string, last bool, instrs []ssa.Instruction) {
+	for j, instr := range instrs {
+		subLast := last && j == len(instrs)-1
+		printInstruction(indent, subLast, instr)
+	}
+}
+
+func printInstruction(indent string, last bool, instr ssa.Instruction) {
+	connector := `├─`
+	if last {
+		connector = `└─`
+	}
+	valTag := ``
+	if val, ok := instr.(ssa.Value); ok {
+		valTag = fmt.Sprintf(` [Value: %s : %s]`, val.Name(), val.Type())
+	}
+	if call, ok := instr.(*ssa.Call); ok {
+		valTag += ` ` + call.Common().Description()
+	}
+	fmt.Printf("%s%s [%T] %s%s\n", indent, connector, instr, instr.String(), valTag)
 }

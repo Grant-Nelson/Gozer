@@ -75,7 +75,23 @@ func TestConverter_CondFunc(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo (cond bool, a int, b int) int {`,
+		`      block 0 (cond bool, a int, b int)<entry> {`,
+		`        if (ref var cond bool) {`, // TODO: Should simplify to a Ternary
+		`          goto(block 1)`,
+		`        } else {`,
+		`          goto(block 2)`,
+		`        }`,
+		`      }`,
+		`      block 1 ()<if.then> {`,
+		`        goto(block 2)`,
+		`      }`,
+		`      block 2 ()<if.done> {`,
+		`        def var t0 int = Φ{, , 0: ref var a int, 1: ref var b int}`,
+		`        return (ref var t0 int) + 1`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }
@@ -90,7 +106,12 @@ func TestConverter_SimpleFunc(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo (a int, b int) int {`,
+		`      block 0 (a int, b int)<entry> {`,
+		`        return (ref var a int) + (ref var b int)`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }
@@ -105,7 +126,12 @@ func TestConverter_MathFunc(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo (x float64, y float64) float64 {`,
+		`      block 0 (x float64, y float64)<entry> {`,
+		`        return ((ref var x float64) * (ref var x float64)) + ((ref var y float64) * (ref var y float64))`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }
@@ -121,7 +147,12 @@ func TestConverter_FuncConstant(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo (a int) int {`,
+		`      block 0 (a int)<entry> {`,
+		`        return (ref var a int) + 10`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }

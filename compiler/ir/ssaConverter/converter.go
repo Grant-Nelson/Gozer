@@ -32,7 +32,13 @@ func ConvertPackage(astPkg *packages.Package, ssaPkg *ssa.Package, errGroup *fau
 		Info:    astPkg.TypesInfo,
 		Sizes:   astPkg.TypesSizes,
 		Errors:  errGroup,
-		varObjs: map[ssa.Value]*types.Var{},
+
+		globalMap:     map[ssa.Value]*ir.VarDef{},
+		namedConstMap: map[*ssa.NamedConst]*ir.ConstDef{},
+		typeMap:       map[*ssa.Type]*ir.TypeDef{},
+		functionMap:   map[ssa.Value]*ir.FuncDef{},
+
+		localVarObjs: map[ssa.Value]*types.Var{},
 	}
 	return c.FromPackage(ssaPkg), nil
 }
@@ -45,8 +51,18 @@ type converter struct {
 	Sizes   types.Sizes
 	Errors  *faults.ErrGroup
 
-	varObjs  map[ssa.Value]*types.Var
-	curFunc  *ir.Func
+	// For a package
+	curPkg        *ir.Package
+	globalMap     map[ssa.Value]*ir.VarDef
+	namedConstMap map[*ssa.NamedConst]*ir.ConstDef
+	typeMap       map[*ssa.Type]*ir.TypeDef
+	functionMap   map[ssa.Value]*ir.FuncDef
+
+	// For a function
+	localVarObjs map[ssa.Value]*types.Var
+	curFunc      *ir.Func
+
+	// For a block
 	curBlock *ir.Block
 }
 
@@ -70,49 +86,67 @@ func (c *converter) FromPackage(pkg *ssa.Package) *ir.Package {
 		FileSet: c.FileSet,
 		Sizes:   c.Sizes,
 	}
+	c.curPkg = p
+	clear(c.globalMap)
+	clear(c.namedConstMap)
+	clear(c.typeMap)
+	clear(c.functionMap)
 
 	names := slices.Sorted(maps.Keys(pkg.Members))
 	for _, name := range names {
-		mem := c.FromMember(pkg.Members[name])
-		switch mem := mem.(type) {
-		case nil:
-		case *ir.ConstDef:
-			if mem != nil {
-				p.Consts = append(p.Consts, mem)
-			}
-		case *ir.VarDef:
-			if mem != nil {
-				p.Vars = append(p.Vars, mem)
-			}
-		case *ir.FuncDef:
-			if mem != nil {
-				p.Funcs = append(p.Funcs, mem)
-			}
-		case *ir.TypeDef:
-			if mem != nil {
-				p.Types = append(p.Types, mem)
-			}
-		default:
-			c.addFault(faults.New(`unexpected AST node type`).
-				WithTypeOf(`type`, mem).
-				With(`statement`, mem).
-				With(`pos`, c.pos(mem.Pos())))
-		}
+		c.PrepareMember(p, pkg.Members[name])
 	}
 
+	for _, name := range names {
+		c.FillMember(pkg.Members[name])
+	}
+
+	c.curPkg = nil
+	clear(c.globalMap)
+	clear(c.namedConstMap)
+	clear(c.typeMap)
+	clear(c.functionMap)
 	return p
 }
 
-func (c *converter) FromMember(m ssa.Member) ir.Def {
+func (c *converter) PrepareMember(p *ir.Package, m ssa.Member) {
 	switch m := m.(type) {
 	case *ssa.Function:
-		return c.FromFunction(m)
+		if len(m.Synthetic) > 0 {
+			// TODO: Determine if any of the synthetic methods needs to be kept,
+			//       for example, check if test main is synthesized and can be used.
+			//       Note that synthetic methods have a nil Object.
+			fmt.Printf("Skipping Synthetic Function: %s\n", m.Synthetic)
+			return
+		}
+		mem := &ir.FuncDef{
+			Func: &ir.Func{},
+		}
+		c.functionMap[m] = mem
+		p.Funcs = append(p.Funcs, mem)
+
 	case *ssa.Global:
-		return c.FromGlobal(m)
+		if m.Object() == nil {
+			// TODO: Determine if any of the synthetic methods needs to be kept,
+			//       for example, check if test main is synthesized and can be used.
+			//       Note that synthetic methods have a nil Object.
+			fmt.Printf("Skipping Synthetic Global: %s (%s)\n", m.Name(), c.pos(m.Pos()))
+			return
+		}
+		mem := &ir.VarDef{}
+		c.globalMap[m] = mem
+		p.Vars = append(p.Vars, mem)
+
 	case *ssa.NamedConst:
-		return c.FromNamedConst(m)
+		mem := &ir.ConstDef{}
+		c.namedConstMap[m] = mem
+		p.Consts = append(p.Consts, mem)
+
 	case *ssa.Type:
-		return c.FromType(m)
+		mem := &ir.TypeDef{}
+		c.typeMap[m] = mem
+		p.Types = append(p.Types, mem)
+
 	default:
 		panic(faults.New(`Unexpected Member type`).
 			With(`package`, c.SsaPkg.Pkg.Path()).
@@ -122,59 +156,80 @@ func (c *converter) FromMember(m ssa.Member) ir.Def {
 	}
 }
 
-func (c *converter) FromGlobal(g *ssa.Global) *ir.VarDef {
-	if g.Object() == nil {
-		// TODO: Determine if any of the synthetic methods needs to be kept,
-		//       for example, check if test main is synthesized and can be used.
-		//       Note that synthetic methods have a nil Object.
-		fmt.Printf("Skipping Synthetic Global: %s (%s)\n", g.Name(), c.pos(g.Pos()))
-		return nil
+func (c *converter) FillMember(m ssa.Member) {
+	switch m := m.(type) {
+	case *ssa.Function:
+		c.FillFunction(m)
+	case *ssa.Global:
+		c.FillGlobal(m)
+	case *ssa.NamedConst:
+		c.FillNamedConst(m)
+	case *ssa.Type:
+		c.FillType(m)
+	default:
+		panic(faults.New(`Unexpected Member type`).
+			With(`package`, c.SsaPkg.Pkg.Path()).
+			WithF(`member`, `%v`, m).
+			With(`pos`, c.pos(m.Pos())).
+			WithTypeOf(`type`, m))
+	}
+}
+
+func (c *converter) FillGlobal(g *ssa.Global) {
+	def, ok := c.globalMap[g]
+	if !ok || def == nil {
+		return // Member is skipped
 	}
 
 	//printMemberTree(g) // TODO: REMOVE
+
 	// TODO: Implement
 	fmt.Printf("VarDef: %v\n", g)
-
-	return &ir.VarDef{}
 }
 
-func (c *converter) FromNamedConst(nc *ssa.NamedConst) *ir.ConstDef {
+func (c *converter) FillNamedConst(nc *ssa.NamedConst) {
+	def, ok := c.namedConstMap[nc]
+	if !ok || def == nil {
+		return // Member is skipped
+	}
+
 	//printMemberTree(nc) // TODO: REMOVE
 
 	// TODO: Implement
 	fmt.Printf("ConstDef: %v\n", nc)
-
-	return &ir.ConstDef{}
 }
 
-func (c *converter) FromType(t *ssa.Type) *ir.TypeDef {
+func (c *converter) FillType(t *ssa.Type) {
+	def, ok := c.typeMap[t]
+	if !ok || def == nil {
+		return // Member is skipped
+	}
+
 	//printMemberTree(t) // TODO: REMOVE
 
 	// TODO: Implement
 	fmt.Printf("TypeDef: %v\n", t)
-
-	return &ir.TypeDef{}
 }
 
-func (c *converter) FromFunction(f *ssa.Function) *ir.FuncDef {
-	synthetic := len(f.Synthetic) > 0
-	if synthetic {
-		// TODO: Determine if any of the synthetic methods needs to be kept,
-		//       for example, check if test main is synthesized and can be used.
-		//       Note that synthetic methods have a nil Object.
-		fmt.Printf("Skipping Synthetic Function: %s\n", f.Synthetic)
-		return nil
+func (c *converter) FillFunction(f *ssa.Function) {
+	def, ok := c.functionMap[f]
+	if !ok || def == nil {
+		return // Member is skipped
 	}
+	c.curFunc = def.Func
+	clear(c.localVarObjs)
 
-	printFunctionDebug(f) // TODO: REMOVE
+	//printFunctionDebug(f) // TODO: REMOVE
 	//printMemberTree(f)    // TODO: REMOVE
+
+	def.Func.FuncPos = f.Pos()
+	def.Func.Signature = f.Signature
 
 	if f.Object() == nil {
 		panic(faults.New(`Function had null object`).
 			With(`pos`, c.pos(f.Pos())).
 			With(`name`, f.Name()))
 	}
-
 	obj, isObjFunc := f.Object().(*types.Func)
 	if !isObjFunc {
 		panic(faults.New(`Function had null object`).
@@ -183,8 +238,8 @@ func (c *converter) FromFunction(f *ssa.Function) *ir.FuncDef {
 			WithTypeOf(`object type`, f.Object()).
 			With(`object`, f.Object().String()))
 	}
+	def.FuncObj = obj
 
-	clear(c.varObjs)
 	params := make([]*ir.Param, len(f.Params))
 	for i, p := range f.Params {
 		// TODO: Determine if the objects can be gotten from the types.Info instead.
@@ -192,32 +247,20 @@ func (c *converter) FromFunction(f *ssa.Function) *ir.FuncDef {
 		params[i] = &ir.Param{
 			ParamObj: varObj,
 		}
-		c.varObjs[p] = varObj
+		c.localVarObjs[p] = varObj
 	}
 
 	// Allocate blocks
 	blocks := make([]*ir.Block, len(f.Blocks))
 	for i := range f.Blocks {
-		blocks[i] = &ir.Block{}
+		blocks[i] = &ir.Block{Index: i}
 	}
-
-	// Create function
-	curFunc := &ir.FuncDef{
-		FuncObj: obj,
-		Func: &ir.Func{
-			FuncPos:   f.Pos(),
-			Signature: f.Signature,
-			Blocks:    blocks,
-			// TODO: Set ReturnBlocks
-		},
-	}
-	c.curFunc = curFunc.Func
+	def.Func.Blocks = blocks
 
 	// Pre-populate some block information
 	blocks[0].Params = params
 	for i, blk := range f.Blocks {
 		b := blocks[i]
-		b.Index = i
 		b.Prior = c.getIrBlocks(blk.Preds)
 		b.Follow = c.getIrBlocks(blk.Succs)
 	}
@@ -227,8 +270,10 @@ func (c *converter) FromFunction(f *ssa.Function) *ir.FuncDef {
 		c.FillBlock(blocks[i], blk)
 	}
 
+	// TODO: Set def.ReturnBlocks
+
 	c.curFunc = nil
-	return curFunc
+	clear(c.localVarObjs)
 }
 
 func (c *converter) getIrBlocks(blocks []*ssa.BasicBlock) []*ir.Block {
@@ -335,7 +380,7 @@ func (c *converter) FromValueInstruction(v ssa.Value) ir.Stmt {
 		return expr
 	}
 	varObj := types.NewVar(v.Pos(), c.SsaPkg.Pkg, v.Name(), v.Type())
-	c.varObjs[v] = varObj
+	c.localVarObjs[v] = varObj
 	return &ir.VarDef{
 		VarObj: varObj,
 		Value:  expr,
@@ -348,6 +393,10 @@ func (c *converter) FromValue(v ssa.Value) ir.Expr {
 		return c.FromBinOp(x)
 	case *ssa.Phi:
 		return c.FromPhi(x)
+	case *ssa.Call:
+		return c.FromCall(x)
+	case *ssa.Function:
+		return c.FromFuncRef(x)
 	// Add more as needed
 	default:
 		panic(faults.New(`Unexpected value type`).
@@ -359,6 +408,9 @@ func (c *converter) FromValue(v ssa.Value) ir.Expr {
 }
 
 func (c *converter) FromBinOp(in *ssa.BinOp) ir.Expr {
+
+	// TODO: Handle <-channel obstruction
+
 	return &ir.BinaryExpr{
 		X:          c.FromOperand(in.X),
 		OpPos:      in.Pos(),
@@ -381,6 +433,31 @@ func (c *converter) FromPhi(phi *ssa.Phi) ir.Expr {
 	}
 }
 
+func (c *converter) FromCall(call *ssa.Call) ir.Expr {
+	args := make([]ir.Expr, len(call.Call.Args))
+	for i, arg := range call.Call.Args {
+		args[i] = c.FromOperand(arg)
+	}
+
+	// TODO: Finish and set Follow
+
+	return &ir.CallExpr{
+		LeftParenPos: call.Pos(),
+		Fun:          c.FromOperand(call.Call.Value),
+		Args:         args,
+		ResultType:   call.Type(),
+		// Expanded bool
+		// Follow *BlockRef
+	}
+}
+
+func (c *converter) FromFuncRef(fn *ssa.Function) ir.Expr {
+	return &ir.FuncRef{
+		RefPos: fn.Pos(),
+		// TODO: Finish
+	}
+}
+
 func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 	if embeddable(v) {
 		return c.FromValue(v)
@@ -394,10 +471,17 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 		}
 	}
 
-	if varObj, ok := c.varObjs[v]; ok {
+	if varObj, ok := c.localVarObjs[v]; ok {
 		return &ir.VarRef{
 			RefPos: v.Pos(),
 			VarObj: varObj,
+		}
+	}
+
+	if global, ok := c.globalMap[v]; ok {
+		return &ir.VarRef{
+			RefPos: global.Pos(),
+			VarObj: global.VarObj,
 		}
 	}
 
