@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// An IfStmt node represents an if statement.
+// IfStmt node that represents an if-statement.
 type IfStmt struct {
 	IfPos token.Pos // position of "if" keyword
 	Init  Stmt      // initialization statement; or nil

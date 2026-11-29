@@ -45,7 +45,9 @@ type converter struct {
 	Sizes   types.Sizes
 	Errors  *faults.ErrGroup
 
-	varObjs map[ssa.Value]*types.Var
+	varObjs  map[ssa.Value]*types.Var
+	curFunc  *ir.Func
+	curBlock *ir.Block
 }
 
 func (c *converter) pos(p token.Pos) string {
@@ -121,8 +123,15 @@ func (c *converter) FromMember(m ssa.Member) ir.Def {
 }
 
 func (c *converter) FromGlobal(g *ssa.Global) *ir.VarDef {
-	//printMemberTree(g) // TODO: REMOVE
+	if g.Object() == nil {
+		// TODO: Determine if any of the synthetic methods needs to be kept,
+		//       for example, check if test main is synthesized and can be used.
+		//       Note that synthetic methods have a nil Object.
+		fmt.Printf("Skipping Synthetic Global: %s (%s)\n", g.Name(), c.pos(g.Pos()))
+		return nil
+	}
 
+	//printMemberTree(g) // TODO: REMOVE
 	// TODO: Implement
 	fmt.Printf("VarDef: %v\n", g)
 
@@ -175,20 +184,25 @@ func (c *converter) FromFunction(f *ssa.Function) *ir.FuncDef {
 			With(`object`, f.Object().String()))
 	}
 
+	clear(c.varObjs)
+	params := make([]*ir.Param, len(f.Params))
+	for i, p := range f.Params {
+		// TODO: Determine if the objects can be gotten from the types.Info instead.
+		varObj := types.NewVar(p.Pos(), c.SsaPkg.Pkg, p.Name(), p.Type())
+		params[i] = &ir.Param{
+			ParamObj: varObj,
+		}
+		c.varObjs[p] = varObj
+	}
+
+	// Allocate blocks
 	blocks := make([]*ir.Block, len(f.Blocks))
-	for i, blk := range f.Blocks {
-		blocks[i] = c.FromBlock(blk)
+	for i := range f.Blocks {
+		blocks[i] = &ir.Block{}
 	}
 
-	// TODO: Update when blocks are injected for obstructions
-	getIrBlock := func(bb *ssa.BasicBlock) *ir.Block { return blocks[bb.Index] }
-	for i, blk := range f.Blocks {
-		b := blocks[i]
-		b.Prior = iterator.Iterate(blk.Preds).Select(getIrBlock).ToSlice()
-		b.Follow = iterator.Iterate(blk.Succs).Select(getIrBlock).ToSlice()
-	}
-
-	return &ir.FuncDef{
+	// Create function
+	curFunc := &ir.FuncDef{
 		FuncObj: obj,
 		Func: &ir.Func{
 			FuncPos:   f.Pos(),
@@ -197,21 +211,43 @@ func (c *converter) FromFunction(f *ssa.Function) *ir.FuncDef {
 			// TODO: Set ReturnBlocks
 		},
 	}
+	c.curFunc = curFunc.Func
+
+	// Pre-populate some block information
+	blocks[0].Params = params
+	for i, blk := range f.Blocks {
+		b := blocks[i]
+		b.Index = i
+		b.Prior = c.getIrBlocks(blk.Preds)
+		b.Follow = c.getIrBlocks(blk.Succs)
+	}
+
+	// Populate the block
+	for i, blk := range f.Blocks {
+		c.FillBlock(blocks[i], blk)
+	}
+
+	c.curFunc = nil
+	return curFunc
 }
 
-func (c *converter) FromBlock(blk *ssa.BasicBlock) *ir.Block {
+func (c *converter) getIrBlocks(blocks []*ssa.BasicBlock) []*ir.Block {
+	getIrBlock := func(bb *ssa.BasicBlock) *ir.Block { return c.curFunc.Blocks[bb.Index] }
+	return iterator.Iterate(blocks).Select(getIrBlock).ToSlice()
+}
+
+func (c *converter) FillBlock(b *ir.Block, blk *ssa.BasicBlock) {
+	c.curBlock = b
 	body := []ir.Stmt{}
 	for _, in := range blk.Instrs {
 		if stmt := c.FromInstruction(in); stmt != nil {
 			body = append(body, stmt)
 		}
 	}
-	return &ir.Block{
-		Index: blk.Index,
-		Hint:  blk.Comment,
-		Body:  body,
-		//Params []*Param
-	}
+	b.Hint = blk.Comment
+	b.Body = body
+	//b.Params []*Param
+	c.curBlock = nil
 }
 
 func (c *converter) FromInstruction(in ssa.Instruction) ir.Stmt {
@@ -220,7 +256,10 @@ func (c *converter) FromInstruction(in ssa.Instruction) ir.Stmt {
 		return c.FromValueInstruction(x)
 	case *ssa.Return:
 		return c.FromReturn(x)
-
+	case *ssa.If:
+		return c.FromIf(x)
+	case *ssa.Jump:
+		return c.FromJump(x)
 	// TODO: Add more as needed
 	default:
 		panic(faults.New(`Unexpected instruction type`).
@@ -240,6 +279,50 @@ func (c *converter) FromReturn(in *ssa.Return) ir.Stmt {
 	return &ir.ReturnStmt{
 		ReturnPos: in.Pos(),
 		Results:   results,
+	}
+}
+
+func (c *converter) FromIf(i *ssa.If) ir.Stmt {
+	succs := c.curBlock.Follow
+	if len(succs) != 2 {
+		panic(faults.New(`Unexpected number of successors in ssa.If`).
+			With(`package`, c.SsaPkg.Pkg.Path()).
+			With(`instruction`, i.String()).
+			With(`pos`, c.pos(i.Pos())).
+			With(`count`, succs))
+	}
+
+	return &ir.IfStmt{
+		IfPos: i.Pos(),
+		Cond:  c.FromOperand(i.Cond),
+		Body: []ir.Stmt{
+			&ir.GotoBlockStmt{
+				SrcPos: i.Pos(),
+				Block:  &ir.BlockRef{Block: succs[0]},
+			},
+		},
+		Else: []ir.Stmt{
+			&ir.GotoBlockStmt{
+				SrcPos: i.Pos(),
+				Block:  &ir.BlockRef{Block: succs[1]},
+			},
+		},
+	}
+}
+
+func (c *converter) FromJump(j *ssa.Jump) ir.Stmt {
+	succs := c.curBlock.Follow
+	if len(succs) != 1 {
+		panic(faults.New(`Unexpected number of successors in ssa.Jump`).
+			With(`package`, c.SsaPkg.Pkg.Path()).
+			With(`instruction`, j.String()).
+			With(`pos`, c.pos(j.Pos())).
+			With(`count`, succs))
+	}
+
+	return &ir.GotoBlockStmt{
+		SrcPos: j.Pos(),
+		Block:  &ir.BlockRef{Block: succs[0]},
 	}
 }
 
@@ -263,7 +346,9 @@ func (c *converter) FromValue(v ssa.Value) ir.Expr {
 	switch x := v.(type) {
 	case *ssa.BinOp:
 		return c.FromBinOp(x)
-	// TODO: Add more as needed
+	case *ssa.Phi:
+		return c.FromPhi(x)
+	// Add more as needed
 	default:
 		panic(faults.New(`Unexpected value type`).
 			With(`package`, c.SsaPkg.Pkg.Path()).
@@ -280,6 +365,19 @@ func (c *converter) FromBinOp(in *ssa.BinOp) ir.Expr {
 		Op:         c.FromBinaryOp(in.Op, in.Pos()),
 		Y:          c.FromOperand(in.Y),
 		ResultType: in.Type(),
+	}
+}
+
+func (c *converter) FromPhi(phi *ssa.Phi) ir.Expr {
+	blocks := c.getIrBlocks(phi.Block().Preds)
+	values := make([]ir.Expr, len(phi.Edges))
+	for i, e := range phi.Edges {
+		values[i] = c.FromOperand(e)
+	}
+	return &ir.PhiExpr{
+		PhiPos: phi.Pos(),
+		Blocks: blocks,
+		Values: values,
 	}
 }
 
@@ -311,7 +409,7 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 }
 
 func embeddable(v ssa.Value) bool {
-	if len(*v.Referrers()) != 1 {
+	if ref := v.Referrers(); ref == nil || len(*ref) != 1 {
 		return false
 	}
 	switch x := v.(type) {
@@ -319,7 +417,7 @@ func embeddable(v ssa.Value) bool {
 		return true
 	case *ssa.UnOp:
 		return x.Op != token.ARROW && !x.CommaOk
-		// TODO: Add more as needed
+		// Add more as needed
 	}
 	return false
 }
@@ -330,7 +428,7 @@ func obstructionInstr(in ssa.Instruction) bool {
 		return true
 	case *ssa.UnOp:
 		return x.Op == token.ARROW && !x.CommaOk
-		// TODO: Add more as needed
+		// Add more as needed
 	}
 	return false
 }

@@ -51,7 +51,12 @@ func TestConverter_EmptyFunc(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo () {`,
+		`      block 0 ()<entry> {`,
+		`        return`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }
