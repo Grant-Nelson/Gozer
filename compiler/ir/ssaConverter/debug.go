@@ -9,8 +9,10 @@ import (
 )
 
 // Quiet not-used errors
-var _ = printFunctionDebug
-var _ = printMemberTree
+var (
+	_ = printFunctionDebug
+	_ = printMemberTree
+)
 
 func printFunctionDebug(f *ssa.Function) {
 	if _, err := f.WriteTo(os.Stdout); err != nil {
@@ -40,10 +42,10 @@ func printTypeTree(v *ssa.Type, indent string) {
 	fmt.Printf("%s└─ Type: %s (type=%s, value-methods=%d, pointer-methods=%d)\n",
 		indent, v.Name(), v.Type(), ms.Len(), ptrMS.Len())
 	for sel := range ms.Methods() {
-		fmt.Printf("%s│   • val method: %s\n", indent, sel.Obj().Name())
+		fmt.Printf("%s    • val method: %s\n", indent, sel.Obj().Name())
 	}
 	for sel := range ptrMS.Methods() {
-		fmt.Printf("%s│   • ptr method: %s\n", indent, sel.Obj().Name())
+		fmt.Printf("%s    • ptr method: %s\n", indent, sel.Obj().Name())
 	}
 }
 

@@ -217,7 +217,7 @@ func (c *converter) FillGlobal(g *ssa.Global) {
 		return // Member is skipped
 	}
 
-	//printMemberTree(g) // TODO: REMOVE
+	// printMemberTree(g) // TODO: REMOVE
 
 	// TODO: Implement
 	fmt.Printf("VarDef: %v\n", g)
@@ -229,7 +229,7 @@ func (c *converter) FillNamedConst(nc *ssa.NamedConst) {
 		return // Member is skipped
 	}
 
-	//printMemberTree(nc) // TODO: REMOVE
+	// printMemberTree(nc) // TODO: REMOVE
 
 	// TODO: Implement
 	fmt.Printf("ConstDef: %v\n", nc)
@@ -241,7 +241,7 @@ func (c *converter) FillType(t *ssa.Type) {
 		return // Member is skipped
 	}
 
-	//printMemberTree(t) // TODO: REMOVE
+	printMemberTree(t) // TODO: REMOVE
 
 	// TODO: Implement
 	fmt.Printf("TypeDef: %v\n", t)
@@ -255,8 +255,8 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	c.curFunc = def.Func
 	clear(c.localVarObjs)
 
-	printFunctionDebug(f) // TODO: REMOVE
-	//printMemberTree(f)    // TODO: REMOVE
+	// printFunctionDebug(f) // TODO: REMOVE
+	// printMemberTree(f)    // TODO: REMOVE
 
 	params := make([]*ir.Param, len(f.Params))
 	for i, p := range f.Params {
@@ -319,7 +319,7 @@ func (c *converter) FillBlock(b *ir.Block, blk *ssa.BasicBlock) {
 	}
 	b.Hint = blk.Comment
 	b.Body = body
-	//b.Params []*Param // TODO
+	// b.Params []*Param // TODO
 	c.curBlock = nil
 	c.curInstr = 0
 }
@@ -440,7 +440,6 @@ func (c *converter) FromValue(v ssa.Value) ir.Expr {
 }
 
 func (c *converter) FromBinOp(in *ssa.BinOp) ir.Expr {
-
 	// TODO: Handle <-channel obstruction
 
 	return &ir.BinaryExpr{

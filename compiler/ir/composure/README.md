@@ -4,6 +4,7 @@ This is similar to `prove` from Go, but will also test for type confirmation,
 such as when faking a 16-bit number with 32-bit numbers (or a JS number),
 then when does an op like `x + y` require the result to be truncated back into 16-bit.
 See: [cmd/compile/internal/ssa/prove](https://cs.opensource.google/go/go/+/master:src/cmd/compile/internal/ssa/prove.go)
+and [go/test/prove.go](https://cs.opensource.google/go/go/+/refs/tags/go1.27.2:test/prove.go)
 
 ## How `prove` Works Under the Hood
 

@@ -27,8 +27,14 @@ func (*TypeDef) StmtNode() {}
 func (n *TypeDef) Pos() token.Pos       { return n.TypeObj.Pos() }
 func (n *TypeDef) Type() types.Type     { return n.TypeObj.Type() }
 func (n *TypeDef) Object() types.Object { return n.TypeObj }
-func (n *TypeDef) String() string       { return toString(n.TypeObj) }
 func (n *TypeDef) ChildCount() int      { return len(n.Directives) }
+
+func (n *TypeDef) String() string {
+	if n.TypeObj == nil {
+		return `<missing type obj>`
+	}
+	return toString(n.TypeObj)
+}
 
 func (n *TypeDef) Children(yield func(Node) bool) {
 	_ = YieldSlice(n.Directives, yield)
