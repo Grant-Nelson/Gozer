@@ -94,7 +94,7 @@ func (c *converter) FromPackage(pkg *ssa.Package) *ir.Package {
 
 	names := slices.Sorted(maps.Keys(pkg.Members))
 	for _, name := range names {
-		c.PrepareMember(p, pkg.Members[name])
+		c.PrepareMember(pkg.Members[name])
 	}
 
 	for _, name := range names {
@@ -109,44 +109,16 @@ func (c *converter) FromPackage(pkg *ssa.Package) *ir.Package {
 	return p
 }
 
-func (c *converter) PrepareMember(p *ir.Package, m ssa.Member) {
+func (c *converter) PrepareMember(m ssa.Member) {
 	switch m := m.(type) {
 	case *ssa.Function:
-		if len(m.Synthetic) > 0 {
-			// TODO: Determine if any of the synthetic methods needs to be kept,
-			//       for example, check if test main is synthesized and can be used.
-			//       Note that synthetic methods have a nil Object.
-			fmt.Printf("Skipping Synthetic Function: %s\n", m.Synthetic)
-			return
-		}
-		mem := &ir.FuncDef{
-			Func: &ir.Func{},
-		}
-		c.functionMap[m] = mem
-		p.Funcs = append(p.Funcs, mem)
-
+		c.PrepareFunction(m)
 	case *ssa.Global:
-		if m.Object() == nil {
-			// TODO: Determine if any of the synthetic methods needs to be kept,
-			//       for example, check if test main is synthesized and can be used.
-			//       Note that synthetic methods have a nil Object.
-			fmt.Printf("Skipping Synthetic Global: %s (%s)\n", m.Name(), c.pos(m.Pos()))
-			return
-		}
-		mem := &ir.VarDef{}
-		c.globalMap[m] = mem
-		p.Vars = append(p.Vars, mem)
-
+		c.PrepareGlobal(m)
 	case *ssa.NamedConst:
-		mem := &ir.ConstDef{}
-		c.namedConstMap[m] = mem
-		p.Consts = append(p.Consts, mem)
-
+		c.PrepareNamedConst(m)
 	case *ssa.Type:
-		mem := &ir.TypeDef{}
-		c.typeMap[m] = mem
-		p.Types = append(p.Types, mem)
-
+		c.PrepareType(m)
 	default:
 		panic(faults.New(`Unexpected Member type`).
 			With(`package`, c.SsaPkg.Pkg.Path()).
@@ -154,6 +126,69 @@ func (c *converter) PrepareMember(p *ir.Package, m ssa.Member) {
 			With(`pos`, c.pos(m.Pos())).
 			WithTypeOf(`type`, m))
 	}
+}
+
+func (c *converter) PrepareFunction(f *ssa.Function) {
+	if len(f.Synthetic) > 0 {
+		// TODO: Determine if any of the synthetic methods needs to be kept,
+		//       for example, check if test main is synthesized and can be used.
+		//       Note that synthetic methods have a nil Object.
+		fmt.Printf("Skipping Synthetic Function: %s\n", f.Synthetic)
+		return
+	}
+
+	if f.Object() == nil {
+		panic(faults.New(`Function had null object`).
+			With(`pos`, c.pos(f.Pos())).
+			With(`name`, f.Name()))
+	}
+
+	obj, isObjFunc := f.Object().(*types.Func)
+	if !isObjFunc {
+		panic(faults.New(`Function had null object`).
+			With(`pos`, c.pos(f.Pos())).
+			With(`name`, f.Name()).
+			WithTypeOf(`object type`, f.Object()).
+			With(`object`, f.Object().String()))
+	}
+
+	mem := &ir.FuncDef{
+		FuncObj: obj,
+		Func: &ir.Func{
+			FuncPos:   f.Pos(),
+			Signature: f.Signature,
+		},
+	}
+	c.functionMap[f] = mem
+	c.curPkg.Funcs = append(c.curPkg.Funcs, mem)
+}
+
+func (c *converter) PrepareGlobal(g *ssa.Global) {
+	if g.Object() == nil {
+		// TODO: Determine if any of the synthetic methods needs to be kept,
+		//       for example, check if test main is synthesized and can be used.
+		//       Note that synthetic methods have a nil Object.
+		fmt.Printf("Skipping Synthetic Global: %s (%s)\n", g.Name(), c.pos(g.Pos()))
+		return
+	}
+
+	mem := &ir.VarDef{
+		VarObj: g.Object().(*types.Var),
+	}
+	c.globalMap[g] = mem
+	c.curPkg.Vars = append(c.curPkg.Vars, mem)
+}
+
+func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
+	mem := &ir.ConstDef{}
+	c.namedConstMap[nc] = mem
+	c.curPkg.Consts = append(c.curPkg.Consts, mem)
+}
+
+func (c *converter) PrepareType(t *ssa.Type) {
+	mem := &ir.TypeDef{}
+	c.typeMap[t] = mem
+	c.curPkg.Types = append(c.curPkg.Types, mem)
 }
 
 func (c *converter) FillMember(m ssa.Member) {
@@ -221,24 +256,6 @@ func (c *converter) FillFunction(f *ssa.Function) {
 
 	//printFunctionDebug(f) // TODO: REMOVE
 	//printMemberTree(f)    // TODO: REMOVE
-
-	def.Func.FuncPos = f.Pos()
-	def.Func.Signature = f.Signature
-
-	if f.Object() == nil {
-		panic(faults.New(`Function had null object`).
-			With(`pos`, c.pos(f.Pos())).
-			With(`name`, f.Name()))
-	}
-	obj, isObjFunc := f.Object().(*types.Func)
-	if !isObjFunc {
-		panic(faults.New(`Function had null object`).
-			With(`pos`, c.pos(f.Pos())).
-			With(`name`, f.Name()).
-			WithTypeOf(`object type`, f.Object()).
-			With(`object`, f.Object().String()))
-	}
-	def.FuncObj = obj
 
 	params := make([]*ir.Param, len(f.Params))
 	for i, p := range f.Params {
@@ -482,6 +499,13 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 		return &ir.VarRef{
 			RefPos: global.Pos(),
 			VarObj: global.VarObj,
+		}
+	}
+
+	if fn, ok := c.functionMap[v]; ok {
+		return &ir.FuncRef{
+			RefPos:  fn.Pos(),
+			FuncObj: fn.FuncObj,
 		}
 	}
 
