@@ -11,6 +11,9 @@ import (
 //
 // See: https://en.wikipedia.org/wiki/Static_single-assignment_form
 type PhiExpr struct {
+	// Hint is optional information to help when debugging.
+	Hint string
+
 	// PhiPos is the position of the phi.
 	PhiPos token.Pos
 

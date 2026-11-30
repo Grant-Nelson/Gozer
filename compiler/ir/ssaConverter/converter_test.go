@@ -172,7 +172,18 @@ func TestConverter_OpFunc(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo (a int, b int) int {`,
+		`      block 0 (a int, b int)<entry> {`,
+		`        def var t0 int = $.scale(ref var a int, 2)`,
+		`        return (3 * (ref var t0 int)) + (ref var b int)`,
+		`      }`,
+		`    }`,
+		`    func $.scale (a int, b int) int {`,
+		`      block 0 (a int, b int)<entry> {`,
+		`        return (ref var a int) * (ref var b int)`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }

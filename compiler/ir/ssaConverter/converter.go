@@ -64,6 +64,7 @@ type converter struct {
 
 	// For a block
 	curBlock *ir.Block
+	curInstr int
 }
 
 func (c *converter) pos(p token.Pos) string {
@@ -254,7 +255,7 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	c.curFunc = def.Func
 	clear(c.localVarObjs)
 
-	//printFunctionDebug(f) // TODO: REMOVE
+	printFunctionDebug(f) // TODO: REMOVE
 	//printMemberTree(f)    // TODO: REMOVE
 
 	params := make([]*ir.Param, len(f.Params))
@@ -282,7 +283,16 @@ func (c *converter) FillFunction(f *ssa.Function) {
 		b.Follow = c.getIrBlocks(blk.Succs)
 	}
 
-	// Populate the block
+	for _, blk := range f.Blocks {
+		for _, in := range blk.Instrs {
+			if v, ok := in.(ssa.Value); ok && !embeddable(v) {
+				varObj := types.NewVar(v.Pos(), c.SsaPkg.Pkg, v.Name(), v.Type())
+				c.localVarObjs[v] = varObj
+			}
+		}
+	}
+
+	// Populate the blocks
 	for i, blk := range f.Blocks {
 		c.FillBlock(blocks[i], blk)
 	}
@@ -301,15 +311,17 @@ func (c *converter) getIrBlocks(blocks []*ssa.BasicBlock) []*ir.Block {
 func (c *converter) FillBlock(b *ir.Block, blk *ssa.BasicBlock) {
 	c.curBlock = b
 	body := []ir.Stmt{}
-	for _, in := range blk.Instrs {
+	for i, in := range blk.Instrs {
+		c.curInstr = i
 		if stmt := c.FromInstruction(in); stmt != nil {
 			body = append(body, stmt)
 		}
 	}
 	b.Hint = blk.Comment
 	b.Body = body
-	//b.Params []*Param
+	//b.Params []*Param // TODO
 	c.curBlock = nil
+	c.curInstr = 0
 }
 
 func (c *converter) FromInstruction(in ssa.Instruction) ir.Stmt {
@@ -328,6 +340,7 @@ func (c *converter) FromInstruction(in ssa.Instruction) ir.Stmt {
 			With(`package`, c.SsaPkg.Pkg.Path()).
 			With(`instruction`, in.String()).
 			With(`pos`, c.pos(in.Pos())).
+			With(`instr index`, c.curInstr).
 			WithTypeOf(`type`, in))
 	}
 }
@@ -351,6 +364,7 @@ func (c *converter) FromIf(i *ssa.If) ir.Stmt {
 			With(`package`, c.SsaPkg.Pkg.Path()).
 			With(`instruction`, i.String()).
 			With(`pos`, c.pos(i.Pos())).
+			With(`instr index`, c.curInstr).
 			With(`count`, succs))
 	}
 
@@ -379,6 +393,7 @@ func (c *converter) FromJump(j *ssa.Jump) ir.Stmt {
 			With(`package`, c.SsaPkg.Pkg.Path()).
 			With(`instruction`, j.String()).
 			With(`pos`, c.pos(j.Pos())).
+			With(`instr index`, c.curInstr).
 			With(`count`, succs))
 	}
 
@@ -396,8 +411,7 @@ func (c *converter) FromValueInstruction(v ssa.Value) ir.Stmt {
 	if expr == nil {
 		return expr
 	}
-	varObj := types.NewVar(v.Pos(), c.SsaPkg.Pkg, v.Name(), v.Type())
-	c.localVarObjs[v] = varObj
+	varObj := c.localVarObjs[v]
 	return &ir.VarDef{
 		VarObj: varObj,
 		Value:  expr,
@@ -420,6 +434,7 @@ func (c *converter) FromValue(v ssa.Value) ir.Expr {
 			With(`package`, c.SsaPkg.Pkg.Path()).
 			With(`instruction`, v.String()).
 			With(`pos`, c.pos(v.Pos())).
+			With(`instr index`, c.curInstr).
 			WithTypeOf(`type`, v))
 	}
 }
@@ -444,6 +459,7 @@ func (c *converter) FromPhi(phi *ssa.Phi) ir.Expr {
 		values[i] = c.FromOperand(e)
 	}
 	return &ir.PhiExpr{
+		Hint:   phi.Comment,
 		PhiPos: phi.Pos(),
 		Blocks: blocks,
 		Values: values,
@@ -511,8 +527,10 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 
 	panic(faults.New(`Unexpected operand`).
 		With(`package`, c.SsaPkg.Pkg.Path()).
-		With(`instruction`, v.String()).
+		With(`operand`, v.String()).
 		With(`pos`, c.pos(v.Pos())).
+		With(`block`, c.curBlock.Index).
+		With(`instr index`, c.curInstr).
 		WithTypeOf(`type`, v))
 }
 
