@@ -42,8 +42,7 @@ func (n *PhiExpr) Type() types.Type { return n.ResultType }
 func (n *PhiExpr) String() string {
 	parts := make([]string, len(n.Blocks))
 	for i, blk := range n.Blocks {
-		part := fmt.Sprintf(`%d: %s`, blk.Index, toString(n.Values[i]))
-		parts = append(parts, part)
+		parts[i] = fmt.Sprintf(`%d: %s`, blk.Index, toString(n.Values[i]))
 	}
 	return `Φ{` + strings.Join(parts, `, `) + `}`
 }
