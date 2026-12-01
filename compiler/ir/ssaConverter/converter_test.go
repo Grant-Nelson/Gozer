@@ -28,7 +28,10 @@ func checkFile(t *testing.T, input, expected string) {
 	prog.Build()
 	sp := sps[0]
 
-	p, err := ConvertPackage(ps, sp, nil)
+	p, err := ConvertPackage(&Config{
+		AstPkg: ps,
+		SsaPkg: sp,
+	})
 	if err != nil {
 		t.Errorf(`Failed to convert package: %v`, err)
 		return
@@ -202,7 +205,27 @@ func TestConverter_ForLoop(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo (a int, b int) int {`,
+		`      block 0 (a int, b int)<entry> {`,
+		`        goto(block 1)`,
+		`      }`,
+		`      block 1 ()<for.loop> {`,
+		`        def var t0 int = Φ{0: 0, 2: (ref var t0 int) + (ref var a int)}`,
+		`        def var t1 int = Φ{0: 0, 2: (ref var t1 int) + 1}`,
+		`        if ((ref var t1 int) < (ref var b int)) {`,
+		`          goto(block 2)`,
+		`        } else {`,
+		`          goto(block 3)`,
+		`        }`,
+		`      }`,
+		`      block 2 ()<for.body> {`,
+		`        goto(block 1)`, // TODO: Can be merged
+		`      }`,
+		`      block 3 ()<for.done> {`,
+		`        return ref var t0 int`, // TODO: Can be merged
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }
@@ -222,7 +245,31 @@ func TestConverter_ForRange(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo (a int, b int) int {`,
+		`      block 0 (a int, b int)<entry> {`,
+		`        if (0 < (ref var b int)) {`,
+		`          goto(block 1)`,
+		`        } else {`,
+		`          goto(block 2)`,
+		`        }`,
+		`      }`,
+		`      block 1 ()<rangeint.body> {`,
+		`        def var t1 int = Φ{0: 0, 1: ref var t3 int}`,
+		`        def var t2 int = Φ{0: 0, 1: ref var t4 int}`,
+		`        def var t3 int = (ref var t1 int) + (ref var a int)`,
+		`        def var t4 int = (ref var t2 int) + 1`,
+		`        if ((ref var t4 int) < (ref var b int)) {`,
+		`          goto(block 1)`,
+		`        } else {`,
+		`          goto(block 2)`,
+		`        }`,
+		`      }`,
+		`      block 2 ()<rangeint.done> {`,
+		`        def var t6 int = Φ{0: 0, 1: ref var t3 int}`,
+		`        return ref var t6 int`, // TODO: Can be split
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }
@@ -243,7 +290,32 @@ func TestConverter_IfElse(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo (a int, b int) int {`,
+		`      block 0 (a int, b int)<entry> {`,
+		`        if ((ref var a int) > 4) {`,
+		`          goto(block 1)`,
+		`        } else {`,
+		`          goto(block 2)`,
+		`        }`,
+		`      }`,
+		`      block 1 ()<if.then> {`,
+		`        return 4`, // TODO: Can be merged
+		`      }`,
+		`      block 2 ()<if.else> {`,
+		`        if ((ref var b int) > 4) {`, // TODO: Can be merged
+		`          goto(block 3)`,
+		`        } else {`,
+		`          goto(block 4)`,
+		`        }`,
+		`      }`,
+		`      block 3 ()<if.then> {`,
+		`        return -4`, // TODO: Can be merged
+		`      }`,
+		`      block 4 ()<if.else> {`,
+		`        return (ref var a int) + (ref var b int)`, // TODO: Can be merged
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }

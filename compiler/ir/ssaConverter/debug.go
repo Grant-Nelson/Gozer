@@ -14,6 +14,12 @@ var (
 	_ = printMemberTree
 )
 
+func printPackageDebug(p *ssa.Package) {
+	if _, err := p.WriteTo(os.Stdout); err != nil {
+		panic(err)
+	}
+}
+
 func printFunctionDebug(f *ssa.Function) {
 	if _, err := f.WriteTo(os.Stdout); err != nil {
 		panic(err)

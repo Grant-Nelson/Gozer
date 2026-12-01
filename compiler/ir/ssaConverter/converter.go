@@ -16,22 +16,49 @@ import (
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
 )
 
-func ConvertPackage(astPkg *packages.Package, ssaPkg *ssa.Package, errGroup *faults.ErrGroup) (p *ir.Package, err error) {
-	defer errGroup.Recover(&err)
+type Config struct {
+	// AstPkg is the required AST package to use during conversion.
+	AstPkg *packages.Package
 
-	assert.NotNil(astPkg)
-	assert.NotNil(ssaPkg)
-	assert.NotNil(ssaPkg.Pkg)
-	assert.NotNil(ssaPkg.Prog)
-	assert.NotNil(ssaPkg.Prog.Fset)
+	// SsaPkg is the required SSA package to convert.
+	SsaPkg *ssa.Package
+
+	// ErrGroup is optional to collect multiple errors before
+	// failing, or nil to fail on the first error.
+	ErrGroup *faults.ErrGroup
+
+	// DisableEmbedding disables value instruction embedding.
+	// When some instructions are only used once, the value can be
+	// moved into the other instruction as a node.
+	//
+	// For example `x*y + 1` would create two instructions, `t0 = x*y; t1 = t0+1;`.
+	// `t0` can be embedded into `t1` to make one instruction `t1 = (x*y)+1`.
+	// This isn't standard SSA instructions, however, this is useful when
+	// transpiling to a higher level language that does require register
+	// assignment. It will not embed instructions like function calls to ensure
+	// call ordering isn't changed.
+	DisableEmbedding bool
+}
+
+func ConvertPackage(cfg *Config) (p *ir.Package, err error) {
+	defer cfg.ErrGroup.Recover(&err)
+
+	assert.NotNil(cfg)
+	assert.NotNil(cfg.AstPkg)
+	assert.NotNil(cfg.SsaPkg)
+	assert.NotNil(cfg.SsaPkg.Pkg)
+	assert.NotNil(cfg.SsaPkg.Prog)
+	assert.NotNil(cfg.SsaPkg.Prog.Fset)
 
 	c := &converter{
-		AstPkg:  astPkg,
-		SsaPkg:  ssaPkg,
-		FileSet: ssaPkg.Prog.Fset,
-		Info:    astPkg.TypesInfo,
-		Sizes:   astPkg.TypesSizes,
-		Errors:  errGroup,
+		AstPkg:  cfg.AstPkg,
+		SsaPkg:  cfg.SsaPkg,
+		FileSet: cfg.SsaPkg.Prog.Fset,
+		Info:    cfg.AstPkg.TypesInfo,
+		Sizes:   cfg.AstPkg.TypesSizes,
+		Errors:  cfg.ErrGroup,
+
+		DisableEmbedding: cfg.DisableEmbedding,
 
 		globalMap:     map[ssa.Value]*ir.VarDef{},
 		namedConstMap: map[*ssa.NamedConst]*ir.ConstDef{},
@@ -40,7 +67,7 @@ func ConvertPackage(astPkg *packages.Package, ssaPkg *ssa.Package, errGroup *fau
 
 		localVarObjs: map[ssa.Value]*types.Var{},
 	}
-	return c.FromPackage(ssaPkg), nil
+	return c.FromPackage(), nil
 }
 
 type converter struct {
@@ -50,6 +77,9 @@ type converter struct {
 	Info    *types.Info
 	Sizes   types.Sizes
 	Errors  *faults.ErrGroup
+
+	// Configurations
+	DisableEmbedding bool
 
 	// For a package
 	curPkg        *ir.Package
@@ -80,7 +110,8 @@ func (c *converter) addFault(f *faults.Fault) {
 	}
 }
 
-func (c *converter) FromPackage(pkg *ssa.Package) *ir.Package {
+func (c *converter) FromPackage() *ir.Package {
+	pkg := c.SsaPkg
 	p := &ir.Package{
 		Name:    pkg.Pkg.Name(),
 		Path:    pkg.Pkg.Path(),
@@ -92,6 +123,8 @@ func (c *converter) FromPackage(pkg *ssa.Package) *ir.Package {
 	clear(c.namedConstMap)
 	clear(c.typeMap)
 	clear(c.functionMap)
+
+	printPackageDebug(pkg) // TODO: REMOVE
 
 	names := slices.Sorted(maps.Keys(pkg.Members))
 	for _, name := range names {
@@ -111,6 +144,9 @@ func (c *converter) FromPackage(pkg *ssa.Package) *ir.Package {
 }
 
 func (c *converter) PrepareMember(m ssa.Member) {
+
+	printMemberTree(m)
+
 	switch m := m.(type) {
 	case *ssa.Function:
 		c.PrepareFunction(m)
@@ -119,7 +155,7 @@ func (c *converter) PrepareMember(m ssa.Member) {
 	case *ssa.NamedConst:
 		c.PrepareNamedConst(m)
 	case *ssa.Type:
-		c.PrepareType(m)
+		c.PrepareAndFillType(m)
 	default:
 		panic(faults.New(`Unexpected Member type`).
 			With(`package`, c.SsaPkg.Pkg.Path()).
@@ -146,7 +182,7 @@ func (c *converter) PrepareFunction(f *ssa.Function) {
 
 	obj, isObjFunc := f.Object().(*types.Func)
 	if !isObjFunc {
-		panic(faults.New(`Function had null object`).
+		panic(faults.New(`Function had an unexpected object type`).
 			With(`pos`, c.pos(f.Pos())).
 			With(`name`, f.Name()).
 			WithTypeOf(`object type`, f.Object()).
@@ -186,8 +222,25 @@ func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
 	c.curPkg.Consts = append(c.curPkg.Consts, mem)
 }
 
-func (c *converter) PrepareType(t *ssa.Type) {
-	mem := &ir.TypeDef{}
+func (c *converter) PrepareAndFillType(t *ssa.Type) {
+	if t.Object() == nil {
+		panic(faults.New(`Type had null object`).
+			With(`pos`, c.pos(t.Pos())).
+			With(`name`, t.Name()))
+	}
+
+	obj, isObjFunc := t.Object().(*types.TypeName)
+	if !isObjFunc {
+		panic(faults.New(`Type had an unexpected object type`).
+			With(`pos`, c.pos(t.Pos())).
+			With(`name`, t.Name()).
+			WithTypeOf(`object type`, t.Object()).
+			With(`object`, t.Object().String()))
+	}
+
+	mem := &ir.TypeDef{
+		TypeObj: obj,
+	}
 	c.typeMap[t] = mem
 	c.curPkg.Types = append(c.curPkg.Types, mem)
 }
@@ -201,7 +254,7 @@ func (c *converter) FillMember(m ssa.Member) {
 	case *ssa.NamedConst:
 		c.FillNamedConst(m)
 	case *ssa.Type:
-		c.FillType(m)
+		// already filled
 	default:
 		panic(faults.New(`Unexpected Member type`).
 			With(`package`, c.SsaPkg.Pkg.Path()).
@@ -235,18 +288,6 @@ func (c *converter) FillNamedConst(nc *ssa.NamedConst) {
 	fmt.Printf("ConstDef: %v\n", nc)
 }
 
-func (c *converter) FillType(t *ssa.Type) {
-	def, ok := c.typeMap[t]
-	if !ok || def == nil {
-		return // Member is skipped
-	}
-
-	printMemberTree(t) // TODO: REMOVE
-
-	// TODO: Implement
-	fmt.Printf("TypeDef: %v\n", t)
-}
-
 func (c *converter) FillFunction(f *ssa.Function) {
 	def, ok := c.functionMap[f]
 	if !ok || def == nil {
@@ -255,7 +296,7 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	c.curFunc = def.Func
 	clear(c.localVarObjs)
 
-	// printFunctionDebug(f) // TODO: REMOVE
+	printFunctionDebug(f) // TODO: REMOVE
 	// printMemberTree(f)    // TODO: REMOVE
 
 	params := make([]*ir.Param, len(f.Params))
@@ -285,7 +326,7 @@ func (c *converter) FillFunction(f *ssa.Function) {
 
 	for _, blk := range f.Blocks {
 		for _, in := range blk.Instrs {
-			if v, ok := in.(ssa.Value); ok && !embeddable(v) {
+			if v, ok := in.(ssa.Value); ok && !c.embeddable(v) {
 				varObj := types.NewVar(v.Pos(), c.SsaPkg.Pkg, v.Name(), v.Type())
 				c.localVarObjs[v] = varObj
 			}
@@ -404,7 +445,7 @@ func (c *converter) FromJump(j *ssa.Jump) ir.Stmt {
 }
 
 func (c *converter) FromValueInstruction(v ssa.Value) ir.Stmt {
-	if embeddable(v) {
+	if c.embeddable(v) {
 		return nil
 	}
 	expr := c.FromValue(v)
@@ -491,7 +532,7 @@ func (c *converter) FromFuncRef(fn *ssa.Function) ir.Expr {
 }
 
 func (c *converter) FromOperand(v ssa.Value) ir.Expr {
-	if embeddable(v) {
+	if c.embeddable(v) {
 		return c.FromValue(v)
 	}
 
@@ -512,14 +553,14 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 
 	if global, ok := c.globalMap[v]; ok {
 		return &ir.VarRef{
-			RefPos: global.Pos(),
+			RefPos: v.Pos(),
 			VarObj: global.VarObj,
 		}
 	}
 
 	if fn, ok := c.functionMap[v]; ok {
 		return &ir.FuncRef{
-			RefPos:  fn.Pos(),
+			RefPos:  v.Pos(),
 			FuncObj: fn.FuncObj,
 		}
 	}
@@ -533,7 +574,10 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 		WithTypeOf(`type`, v))
 }
 
-func embeddable(v ssa.Value) bool {
+func (c *converter) embeddable(v ssa.Value) bool {
+	if c.DisableEmbedding {
+		return false
+	}
 	if ref := v.Referrers(); ref == nil || len(*ref) != 1 {
 		return false
 	}
@@ -547,7 +591,7 @@ func embeddable(v ssa.Value) bool {
 	return false
 }
 
-func obstructionInstr(in ssa.Instruction) bool {
+func (c *converter) obstructionInstr(in ssa.Instruction) bool {
 	switch x := in.(type) {
 	case *ssa.Call, *ssa.Send:
 		return true
