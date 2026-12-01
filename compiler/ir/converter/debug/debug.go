@@ -1,4 +1,4 @@
-package ssaConverter
+package debug
 
 import (
 	"fmt"
@@ -8,33 +8,27 @@ import (
 	"golang.org/x/tools/go/ssa"
 )
 
-// Quiet not-used errors
-var (
-	_ = printFunctionDebug
-	_ = printMemberTree
-)
-
-func printPackageDebug(p *ssa.Package) {
+func Package(p *ssa.Package) {
 	if _, err := p.WriteTo(os.Stdout); err != nil {
 		panic(err)
 	}
 }
 
-func printFunctionDebug(f *ssa.Function) {
+func Function(f *ssa.Function) {
 	if _, err := f.WriteTo(os.Stdout); err != nil {
 		panic(err)
 	}
 }
 
-func printMemberTree(m ssa.Member) {
+func MemberTree(m ssa.Member) {
 	fmt.Printf("Member: %s (%T)\n", m.Name(), m)
 	switch v := m.(type) {
 	case *ssa.Function:
-		printFunctionTree(v, `  `, map[*ssa.Function]bool{})
+		FunctionTree(v, `  `, map[*ssa.Function]bool{})
 	case *ssa.Global:
 		fmt.Printf("  └─ Global: %s : %s\n", v.Name(), v.Type())
 	case *ssa.Type:
-		printTypeTree(v, `  `)
+		TypeTree(v, `  `)
 	case *ssa.NamedConst:
 		fmt.Printf("  └─ NamedConst: %s = %s\n", v.Name(), v.Value.String())
 	default:
@@ -42,8 +36,8 @@ func printMemberTree(m ssa.Member) {
 	}
 }
 
-func printTypeTree(v *ssa.Type, indent string) {
-	ms := types.NewMethodSet(v.Type())
+func TypeTree(v *ssa.Type, indent string) {
+	ms := types.NewMethodSet(v.Type()) // include methods promoted from embedded fields
 	ptrMS := types.NewMethodSet(types.NewPointer(v.Type()))
 	fmt.Printf("%s└─ Type: %s (type=%s, value-methods=%d, pointer-methods=%d)\n",
 		indent, v.Name(), v.Type(), ms.Len(), ptrMS.Len())
@@ -55,7 +49,7 @@ func printTypeTree(v *ssa.Type, indent string) {
 	}
 }
 
-func printFunctionTree(fn *ssa.Function, indent string, visited map[*ssa.Function]bool) {
+func FunctionTree(fn *ssa.Function, indent string, visited map[*ssa.Function]bool) {
 	if fn == nil {
 		fmt.Printf("%s└─ <nil *ssa.Function>\n", indent)
 		return
@@ -97,8 +91,8 @@ func printFunctionTree(fn *ssa.Function, indent string, visited map[*ssa.Functio
 			childIndent, connector, b.Index, b.Comment, len(b.Preds), len(b.Succs))
 		instrIndent := childIndent + edge
 
-		printBlockUsedInputs(instrIndent, false, b)
-		printInstructions(instrIndent, len(fn.AnonFuncs) == 0, b.Instrs)
+		BlockUsedInputs(instrIndent, false, b)
+		Instructions(instrIndent, len(fn.AnonFuncs) == 0, b.Instrs)
 	}
 
 	for j, anon := range fn.AnonFuncs {
@@ -109,11 +103,11 @@ func printFunctionTree(fn *ssa.Function, indent string, visited map[*ssa.Functio
 			edge = `    `
 		}
 		fmt.Printf("%s%s AnonFunc #%d:\n", childIndent, connector, j)
-		printFunctionTree(anon, childIndent+edge, visited)
+		FunctionTree(anon, childIndent+edge, visited)
 	}
 }
 
-func blockUsedInputs(b *ssa.BasicBlock) (usedInBlock []ssa.Value) {
+func FindBlockUsedInputs(b *ssa.BasicBlock) (usedInBlock []ssa.Value) {
 	seen := map[ssa.Value]bool{}
 	for _, instr := range b.Instrs {
 		if v, ok := instr.(ssa.Value); ok {
@@ -132,12 +126,12 @@ func blockUsedInputs(b *ssa.BasicBlock) (usedInBlock []ssa.Value) {
 	return usedInBlock
 }
 
-func printBlockUsedInputs(indent string, last bool, b *ssa.BasicBlock) {
+func BlockUsedInputs(indent string, last bool, b *ssa.BasicBlock) {
 	connector := `│ `
 	if last {
 		connector = `  `
 	}
-	if vars := blockUsedInputs(b); len(vars) > 0 {
+	if vars := FindBlockUsedInputs(b); len(vars) > 0 {
 		fmt.Printf(`%s%s  • input: `, indent, connector)
 		for j, v := range vars {
 			if j > 0 {
@@ -149,14 +143,14 @@ func printBlockUsedInputs(indent string, last bool, b *ssa.BasicBlock) {
 	}
 }
 
-func printInstructions(indent string, last bool, instrs []ssa.Instruction) {
+func Instructions(indent string, last bool, instrs []ssa.Instruction) {
 	for j, instr := range instrs {
 		subLast := last && j == len(instrs)-1
-		printInstruction(indent, subLast, instr)
+		Instruction(indent, subLast, instr)
 	}
 }
 
-func printInstruction(indent string, last bool, instr ssa.Instruction) {
+func Instruction(indent string, last bool, instr ssa.Instruction) {
 	connector := `├─`
 	if last {
 		connector = `└─`

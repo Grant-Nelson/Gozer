@@ -11,7 +11,6 @@ import (
 	"github.com/Grant-Nelson/Gozer/compiler/loader/mods/typeChecker"
 	"github.com/Grant-Nelson/Gozer/compiler/modeler"
 	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel/blocker"
 	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel/ssaBuilder"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 	"github.com/Grant-Nelson/Gozer/targets/target"
@@ -132,10 +131,6 @@ func (ts tsTarget) model(proj *project.Project, cfg *target.BuildConfig) (err er
 		}),
 
 		// TODO: Convert
-
-		blocker.New(&blocker.Config{
-			ErrGroup: cfg.ErrGroup,
-		}),
 
 		// TODO: Add optimizers
 

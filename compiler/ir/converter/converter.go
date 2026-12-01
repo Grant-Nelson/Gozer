@@ -1,4 +1,4 @@
-package ssaConverter
+package converter
 
 import (
 	"fmt"
@@ -14,6 +14,7 @@ import (
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/iterator"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
+	"github.com/Grant-Nelson/Gozer/compiler/ir/converter/debug"
 )
 
 type Config struct {
@@ -124,7 +125,7 @@ func (c *converter) FromPackage() *ir.Package {
 	clear(c.typeMap)
 	clear(c.functionMap)
 
-	printPackageDebug(pkg) // TODO: REMOVE
+	// debug.Package(pkg) // TODO: REMOVE
 
 	names := slices.Sorted(maps.Keys(pkg.Members))
 	for _, name := range names {
@@ -144,8 +145,7 @@ func (c *converter) FromPackage() *ir.Package {
 }
 
 func (c *converter) PrepareMember(m ssa.Member) {
-
-	printMemberTree(m)
+	debug.MemberTree(m) // TODO: REMOVE
 
 	switch m := m.(type) {
 	case *ssa.Function:
@@ -270,7 +270,7 @@ func (c *converter) FillGlobal(g *ssa.Global) {
 		return // Member is skipped
 	}
 
-	// printMemberTree(g) // TODO: REMOVE
+	// debug.MemberTree(g) // TODO: REMOVE
 
 	// TODO: Implement
 	fmt.Printf("VarDef: %v\n", g)
@@ -282,7 +282,7 @@ func (c *converter) FillNamedConst(nc *ssa.NamedConst) {
 		return // Member is skipped
 	}
 
-	// printMemberTree(nc) // TODO: REMOVE
+	// debug.MemberTree(nc) // TODO: REMOVE
 
 	// TODO: Implement
 	fmt.Printf("ConstDef: %v\n", nc)
@@ -296,8 +296,8 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	c.curFunc = def.Func
 	clear(c.localVarObjs)
 
-	printFunctionDebug(f) // TODO: REMOVE
-	// printMemberTree(f)    // TODO: REMOVE
+	// debug.Function(f) // TODO: REMOVE
+	// debug.MemberTree(f)    // TODO: REMOVE
 
 	params := make([]*ir.Param, len(f.Params))
 	for i, p := range f.Params {

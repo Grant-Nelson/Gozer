@@ -1,4 +1,4 @@
-package ssaConverter
+package converter
 
 import (
 	"go/token"
