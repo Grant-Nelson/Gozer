@@ -243,6 +243,18 @@ func (c *converter) PrepareAndFillType(t *ssa.Type) {
 	}
 	c.typeMap[t] = mem
 	c.curPkg.Types = append(c.curPkg.Types, mem)
+
+	named, ok := t.Type().(*types.Named)
+	if ok {
+		prog := c.SsaPkg.Prog
+		for m := range named.Methods() { // m is *types.Func; NumMethods/Method(i) also works
+			fn := prog.FuncValue(m) // *ssa.Function for the declared method
+
+			debug.Function(fn)              // TODO: REMOVE
+			debug.FunctionTree(fn, ``, nil) // TODO: REMOVE
+			// fn.Signature.Recv() tells you whether the receiver is T or *T
+		}
+	}
 }
 
 func (c *converter) FillMember(m ssa.Member) {

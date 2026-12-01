@@ -13,6 +13,10 @@ type TypeDef struct {
 	Directives []Directive
 
 	TypeObj *types.TypeName
+
+	// Methods are the functions that have this type or
+	// the pointer for this type as the receiver.
+	Methods []FuncDef
 }
 
 var (
