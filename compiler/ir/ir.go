@@ -1,8 +1,10 @@
 package ir
 
 import (
+	"cmp"
 	"fmt"
 	"go/constant"
+	"go/token"
 	"regexp"
 	"strings"
 	"sync"
@@ -91,4 +93,12 @@ func toString(t any) string {
 	default:
 		return fmt.Sprintf(`%v`, t)
 	}
+}
+
+func cmpPos[T interface{ Pos() token.Pos }](a, b T) int {
+	return cmp.Compare(a.Pos(), b.Pos())
+}
+
+func posMatch[T interface{ Pos() token.Pos }](p token.Pos) func(a T) bool {
+	return func(a T) bool { return p == a.Pos() }
 }

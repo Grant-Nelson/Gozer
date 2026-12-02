@@ -3,6 +3,7 @@ package ir
 import (
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -51,6 +52,12 @@ type FuncDef struct {
 
 	// Func is the function definition.
 	Func *Func
+
+	// Refs are all the references to this function.
+	// If this function is generic then the reference may have the
+	// type arguments for partial or full instantiation.
+	// These are not walked as children of this reference.
+	Refs []*FuncRef
 }
 
 var (
@@ -66,6 +73,23 @@ func (fn *FuncDef) Pos() token.Pos       { return fn.FuncObj.Pos() }
 func (fn *FuncDef) Type() types.Type     { return fn.Func.Signature }
 func (fn *FuncDef) Object() types.Object { return fn.FuncObj }
 func (fn *FuncDef) Name() string         { return fn.FuncObj.Name() }
+func (fn *FuncDef) FullName() string     { return fn.FuncObj.FullName() }
+func (fn *FuncDef) RefCount() int        { return len(fn.Refs) }
+
+func (fn *FuncDef) Ref(refPos token.Pos) *FuncRef {
+	// Do not assume the references are sorted.
+	i := slices.IndexFunc(fn.Refs, posMatch[*FuncRef](refPos))
+	if i >= 0 {
+		return fn.Refs[i]
+	}
+	ref := &FuncRef{
+		RefPos: refPos,
+		Def:    fn,
+	}
+	fn.Refs = append(fn.Refs, ref)
+	slices.SortFunc(fn.Refs, cmpPos)
+	return ref
+}
 
 func (fn *FuncDef) String() string {
 	flags := ``

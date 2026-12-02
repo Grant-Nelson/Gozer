@@ -7,11 +7,15 @@ import (
 
 // FuncRef is an identifier referencing a function or method.
 type FuncRef struct {
-	// RefPos is the identifier position
+	// RefPos is the identifier position for this reference.
 	RefPos token.Pos
 
-	FuncObj *types.Func
+	// Def is the definition this reference is referencing.
+	Def *FuncDef
 
+	// TypeArgs are the type arguments to instantiate a generic function.
+	// These are in the same order as in the definition's type object.
+	// If empty then the type was not instantiated or not generic.
 	TypeArgs []types.Type
 
 	// Instance is the instance type for the signature of the function.
@@ -32,10 +36,12 @@ func (*FuncRef) RefNode()  {}
 
 func (n *FuncRef) Pos() token.Pos       { return n.RefPos }
 func (n *FuncRef) Type() types.Type     { return n.Instance }
-func (n *FuncRef) Object() types.Object { return n.FuncObj }
+func (n *FuncRef) Object() types.Object { return n.Def.FuncObj }
+func (n *FuncRef) Name() string         { return n.Def.Name() }
+func (n *FuncRef) FullName() string     { return n.Def.FullName() }
 
 func (n *FuncRef) String() string {
-	fn := n.FuncObj.FullName()
+	fn := n.FullName()
 	if len(n.TypeArgs) > 0 {
 		fn += `[` + csvString(n.TypeArgs) + `]`
 	}

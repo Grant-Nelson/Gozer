@@ -6,9 +6,11 @@ import (
 )
 
 type ConstRef struct {
+	// RefPos is the identifier position for this reference.
 	RefPos token.Pos
 
-	ConstObj *types.Const
+	// Def is the definition this reference is referencing.
+	Def *ConstDef
 }
 
 var (
@@ -22,6 +24,6 @@ func (*ConstRef) StmtNode() {}
 func (*ConstRef) RefNode()  {}
 
 func (n *ConstRef) Pos() token.Pos       { return n.RefPos }
-func (n *ConstRef) Type() types.Type     { return n.ConstObj.Type() }
-func (n *ConstRef) Object() types.Object { return n.ConstObj }
-func (n *ConstRef) String() string       { return `ref ` + toString(n.ConstObj) }
+func (n *ConstRef) Type() types.Type     { return n.Def.Type() }
+func (n *ConstRef) Object() types.Object { return n.Def.ConstObj }
+func (n *ConstRef) String() string       { return `ref ` + toString(n.Def.Object()) }

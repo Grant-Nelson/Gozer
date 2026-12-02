@@ -3,6 +3,7 @@ package ir
 import (
 	"go/token"
 	"go/types"
+	"slices"
 )
 
 type TypeDef struct {
@@ -16,7 +17,13 @@ type TypeDef struct {
 
 	// Methods are the functions that have this type or
 	// the pointer for this type as the receiver.
-	Methods []FuncDef
+	Methods []*FuncDef
+
+	// Refs are all the references to this type.
+	// If this type is generic then the reference may have the
+	// type arguments for partial or full instantiation.
+	// These are not walked as children of this reference.
+	Refs []*TypeRef
 }
 
 var (
@@ -31,7 +38,23 @@ func (*TypeDef) StmtNode() {}
 func (n *TypeDef) Pos() token.Pos       { return n.TypeObj.Pos() }
 func (n *TypeDef) Type() types.Type     { return n.TypeObj.Type() }
 func (n *TypeDef) Object() types.Object { return n.TypeObj }
-func (n *TypeDef) ChildCount() int      { return len(n.Directives) }
+func (n *TypeDef) ChildCount() int      { return len(n.Directives) + len(n.Methods) }
+func (n *TypeDef) RefCount() int        { return len(n.Refs) }
+
+func (n *TypeDef) Ref(refPos token.Pos) *TypeRef {
+	// Do not assume the references are sorted.
+	i := slices.IndexFunc(n.Refs, posMatch[*TypeRef](refPos))
+	if i >= 0 {
+		return n.Refs[i]
+	}
+	ref := &TypeRef{
+		RefPos: refPos,
+		Def:    n,
+	}
+	n.Refs = append(n.Refs, ref)
+	slices.SortFunc(n.Refs, cmpPos)
+	return ref
+}
 
 func (n *TypeDef) String() string {
 	if n.TypeObj == nil {
@@ -41,5 +64,6 @@ func (n *TypeDef) String() string {
 }
 
 func (n *TypeDef) Children(yield func(Node) bool) {
-	_ = YieldSlice(n.Directives, yield)
+	_ = YieldSlice(n.Directives, yield) &&
+		YieldSlice(n.Methods, yield)
 }
