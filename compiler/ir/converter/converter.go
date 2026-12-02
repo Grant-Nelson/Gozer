@@ -66,7 +66,7 @@ func ConvertPackage(cfg *Config) (p *ir.Package, err error) {
 		typeMap:       map[*ssa.Type]*ir.TypeDef{},
 		functionMap:   map[ssa.Value]*ir.FuncDef{},
 
-		localVarObjs: map[ssa.Value]*types.Var{},
+		localVar: map[ssa.Value]*ir.VarDef{},
 	}
 	return c.FromPackage(), nil
 }
@@ -90,8 +90,8 @@ type converter struct {
 	functionMap   map[ssa.Value]*ir.FuncDef
 
 	// For a function
-	localVarObjs map[ssa.Value]*types.Var
-	curFunc      *ir.Func
+	localVar map[ssa.Value]*ir.VarDef
+	curFunc  *ir.Func
 
 	// For a block
 	curBlock *ir.Block
@@ -145,8 +145,6 @@ func (c *converter) FromPackage() *ir.Package {
 }
 
 func (c *converter) PrepareMember(m ssa.Member) {
-	debug.MemberTree(m) // TODO: REMOVE
-
 	switch m := m.(type) {
 	case *ssa.Function:
 		c.PrepareFunction(m)
@@ -155,7 +153,7 @@ func (c *converter) PrepareMember(m ssa.Member) {
 	case *ssa.NamedConst:
 		c.PrepareNamedConst(m)
 	case *ssa.Type:
-		c.PrepareAndFillType(m)
+		c.PrepareType(m)
 	default:
 		panic(faults.New(`Unexpected Member type`).
 			With(`package`, c.SsaPkg.Pkg.Path()).
@@ -222,7 +220,7 @@ func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
 	c.curPkg.Consts = append(c.curPkg.Consts, mem)
 }
 
-func (c *converter) PrepareAndFillType(t *ssa.Type) {
+func (c *converter) PrepareType(t *ssa.Type) {
 	if t.Object() == nil {
 		panic(faults.New(`Type had null object`).
 			With(`pos`, c.pos(t.Pos())).
@@ -266,7 +264,7 @@ func (c *converter) FillMember(m ssa.Member) {
 	case *ssa.NamedConst:
 		c.FillNamedConst(m)
 	case *ssa.Type:
-		// already filled
+		c.FillType(m)
 	default:
 		panic(faults.New(`Unexpected Member type`).
 			With(`package`, c.SsaPkg.Pkg.Path()).
@@ -300,25 +298,38 @@ func (c *converter) FillNamedConst(nc *ssa.NamedConst) {
 	fmt.Printf("ConstDef: %v\n", nc)
 }
 
+func (c *converter) FillType(t *ssa.Type) {
+	def, ok := c.typeMap[t]
+	if !ok || def == nil {
+		return // Member is skipped
+	}
+
+	// debug.MemberTree(t) // TODO: REMOVE
+
+	// TODO: Implement
+	fmt.Printf("TypeDef: %v\n", t)
+}
+
 func (c *converter) FillFunction(f *ssa.Function) {
 	def, ok := c.functionMap[f]
 	if !ok || def == nil {
 		return // Member is skipped
 	}
 	c.curFunc = def.Func
-	clear(c.localVarObjs)
+	clear(c.localVar)
 
 	// debug.Function(f) // TODO: REMOVE
 	// debug.MemberTree(f)    // TODO: REMOVE
 
-	params := make([]*ir.Param, len(f.Params))
+	// Setup parameters
+	params := make([]*ir.VarDef, len(f.Params))
 	for i, p := range f.Params {
+		// c.AstPkg.TypesInfo
 		// TODO: Determine if the objects can be gotten from the types.Info instead.
 		varObj := types.NewVar(p.Pos(), c.SsaPkg.Pkg, p.Name(), p.Type())
-		params[i] = &ir.Param{
-			ParamObj: varObj,
-		}
-		c.localVarObjs[p] = varObj
+		param := &ir.VarDef{VarObj: varObj}
+		params[i] = param
+		c.localVar[p] = param
 	}
 
 	// Allocate blocks
@@ -336,11 +347,15 @@ func (c *converter) FillFunction(f *ssa.Function) {
 		b.Follow = c.getIrBlocks(blk.Succs)
 	}
 
+	// Prepare the instruction local variables
 	for _, blk := range f.Blocks {
 		for _, in := range blk.Instrs {
 			if v, ok := in.(ssa.Value); ok && !c.embeddable(v) {
+				// c.AstPkg.TypesInfo
+				// TODO: Determine if the objects can be gotten from the types.Info instead.
 				varObj := types.NewVar(v.Pos(), c.SsaPkg.Pkg, v.Name(), v.Type())
-				c.localVarObjs[v] = varObj
+				instrVar := &ir.VarDef{VarObj: varObj}
+				c.localVar[v] = instrVar
 			}
 		}
 	}
@@ -353,7 +368,7 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	// TODO: Set def.ReturnBlocks
 
 	c.curFunc = nil
-	clear(c.localVarObjs)
+	clear(c.localVar)
 }
 
 func (c *converter) getIrBlocks(blocks []*ssa.BasicBlock) []*ir.Block {
@@ -464,11 +479,9 @@ func (c *converter) FromValueInstruction(v ssa.Value) ir.Stmt {
 	if expr == nil {
 		return expr
 	}
-	varObj := c.localVarObjs[v]
-	return &ir.VarDef{
-		VarObj: varObj,
-		Value:  expr,
-	}
+	varDef := c.localVar[v]
+	varDef.Value = expr
+	return varDef
 }
 
 func (c *converter) FromValue(v ssa.Value) ir.Expr {
@@ -556,25 +569,16 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 		}
 	}
 
-	if varObj, ok := c.localVarObjs[v]; ok {
-		return &ir.VarRef{
-			RefPos: v.Pos(),
-			VarObj: varObj,
-		}
+	if varDef, ok := c.localVar[v]; ok {
+		return varDef.Ref(v.Pos())
 	}
 
-	if global, ok := c.globalMap[v]; ok {
-		return &ir.VarRef{
-			RefPos: v.Pos(),
-			VarObj: global.VarObj,
-		}
+	if globalDef, ok := c.globalMap[v]; ok {
+		return globalDef.Ref(v.Pos())
 	}
 
-	if fn, ok := c.functionMap[v]; ok {
-		return &ir.FuncRef{
-			RefPos:  v.Pos(),
-			FuncObj: fn.FuncObj,
-		}
+	if fnDef, ok := c.functionMap[v]; ok {
+		return fnDef.Ref(v.Pos())
 	}
 
 	panic(faults.New(`Unexpected operand`).

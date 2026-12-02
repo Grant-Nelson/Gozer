@@ -85,6 +85,7 @@ func (fn *FuncDef) Ref(refPos token.Pos) *FuncRef {
 	ref := &FuncRef{
 		RefPos: refPos,
 		Def:    fn,
+		// TypeArgs and Instance are not set here
 	}
 	fn.Refs = append(fn.Refs, ref)
 	slices.SortFunc(fn.Refs, cmpPos)

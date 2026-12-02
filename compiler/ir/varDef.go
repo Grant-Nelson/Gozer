@@ -3,6 +3,7 @@ package ir
 import (
 	"go/token"
 	"go/types"
+	"slices"
 )
 
 // VarDef is the declaration/definition for a single variable.
@@ -16,8 +17,13 @@ type VarDef struct {
 	// VarObj is the object for this variable.
 	VarObj *types.Var
 
-	// Value is the optional initial assigned of the variable or nil.
+	// Value is the optional initial assigned of the variable or
+	// nil to initialize to zero or the variable is a parameter.
 	Value Expr
+
+	// Refs are all the references to this variable.
+	// These are not walked as children of this reference.
+	Refs []*VarRef
 }
 
 var (
@@ -35,7 +41,24 @@ func (*VarDef) StmtNode() {}
 func (n *VarDef) Pos() token.Pos       { return n.VarObj.Pos() }
 func (n *VarDef) Type() types.Type     { return n.VarObj.Type() }
 func (n *VarDef) Object() types.Object { return n.VarObj }
-func (n *VarDef) Blank() bool          { return n.VarObj.Name() == `_` }
+func (n *VarDef) Name() string         { return n.VarObj.Name() }
+func (n *VarDef) Blank() bool          { return n.Name() == `_` }
+func (n *VarDef) RefCount() int        { return len(n.Refs) }
+
+func (n *VarDef) Ref(refPos token.Pos) *VarRef {
+	// Do not assume the references are sorted.
+	i := slices.IndexFunc(n.Refs, posMatch[*VarRef](refPos))
+	if i >= 0 {
+		return n.Refs[i]
+	}
+	ref := &VarRef{
+		RefPos: refPos,
+		Def:    n,
+	}
+	n.Refs = append(n.Refs, ref)
+	slices.SortFunc(n.Refs, cmpPos)
+	return ref
+}
 
 func (n *VarDef) String() string {
 	result := `_`

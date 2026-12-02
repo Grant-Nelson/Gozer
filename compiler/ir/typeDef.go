@@ -50,6 +50,7 @@ func (n *TypeDef) Ref(refPos token.Pos) *TypeRef {
 	ref := &TypeRef{
 		RefPos: refPos,
 		Def:    n,
+		// TypeArgs and Instance are not set here
 	}
 	n.Refs = append(n.Refs, ref)
 	slices.SortFunc(n.Refs, cmpPos)

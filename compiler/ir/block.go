@@ -33,7 +33,7 @@ type Block struct {
 	//
 	// This will not contain any parameters needed for the closure
 	// including any receiver and any type dictionaries.
-	Params []*Param
+	Params []*VarDef
 }
 
 var (
@@ -46,7 +46,10 @@ func (n *Block) String() string {
 	if len(n.Params) > 0 {
 		parts := make([]string, len(n.Params))
 		for i, p := range n.Params {
-			parts[i] = toString(p)
+			par := toString(p)
+			par, _ = strings.CutPrefix(par, `def `)
+			par, _ = strings.CutPrefix(par, `var `)
+			parts[i] = par
 		}
 		params = strings.Join(parts, `, `)
 	}

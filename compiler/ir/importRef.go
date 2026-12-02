@@ -6,9 +6,11 @@ import (
 )
 
 type ImportRef struct {
+	// RefPos is the identifier position for this reference.
 	RefPos token.Pos
 
-	ImportDef *ImportDef
+	// Def is the definition this reference is referencing.
+	Def *ImportDef
 }
 
 var (
@@ -22,7 +24,7 @@ func (*ImportRef) StmtNode() {}
 func (*ImportRef) RefNode()  {}
 
 func (n *ImportRef) Pos() token.Pos       { return n.RefPos }
-func (n *ImportRef) Type() types.Type     { return n.ImportDef.Type() }
-func (n *ImportRef) Object() types.Object { return n.ImportDef.Object() }
-func (n *ImportRef) Decl() *ImportDef     { return n.ImportDef }
-func (n *ImportRef) String() string       { return toString(n.ImportDef) }
+func (n *ImportRef) Type() types.Type     { return n.Def.Type() }
+func (n *ImportRef) Object() types.Object { return n.Def.Object() }
+func (n *ImportRef) Decl() *ImportDef     { return n.Def }
+func (n *ImportRef) String() string       { return toString(n.Def) }

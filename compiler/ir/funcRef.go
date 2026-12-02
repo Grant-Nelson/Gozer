@@ -20,7 +20,7 @@ type FuncRef struct {
 
 	// Instance is the instance type for the signature of the function.
 	// This includes the type arguments for the reference. For example,
-	// if the declaration is `Foo[T any]`, this reference may be `Foo[int]`.
+	// if the declaration is `Foo[T any]`, this reference may be `Foo[ int ]`.
 	Instance types.Type
 }
 

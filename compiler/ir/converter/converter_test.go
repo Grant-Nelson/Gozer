@@ -91,7 +91,7 @@ func TestConverter_CondFunc(t *testing.T) {
 		`        goto(block 2)`,
 		`      }`,
 		`      block 2 ()<if.done> {`,
-		`        def var t0 int = Φ{, , 0: ref var a int, 1: ref var b int}`,
+		`        def var t0 int = Φ{0: ref var a int, 1: ref var b int}`,
 		`        return (ref var t0 int) + 1`,
 		`      }`,
 		`    }`,

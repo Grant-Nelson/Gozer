@@ -16,11 +16,10 @@ type Func struct {
 	Signature *types.Signature
 
 	// Blocks is the collection of statement blocks for this function.
-	// The first block in this slice is the entry point for this function.
+	// The first block, `Blocks[0]`, in this slice is the entry point
+	// for this function. If there are no blocks then this function
+	// is a stub.
 	Blocks []*Block
-
-	// ReturnBlocks are blocks that exit this function.
-	ReturnBlocks []*Block
 }
 
 var (
@@ -46,7 +45,7 @@ func (fn *Func) Children(yield func(Node) bool) {
 func (fn *Func) Stub() bool { return len(fn.Blocks) <= 0 }
 
 // NewBlock creates a new empty block and adds it to this function.
-func (fn *Func) NewBlock(hint string, body []Stmt, params []*Param) *Block {
+func (fn *Func) NewBlock(hint string, body []Stmt, params []*VarDef) *Block {
 	b := &Block{
 		Index:  len(fn.Blocks),
 		Hint:   hint,
