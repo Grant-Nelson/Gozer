@@ -242,8 +242,7 @@ func (c *converter) PrepareType(t *ssa.Type) {
 	c.typeMap[t] = mem
 	c.curPkg.Types = append(c.curPkg.Types, mem)
 
-	named, ok := t.Type().(*types.Named)
-	if ok {
+	if named, ok := t.Type().(*types.Named); ok {
 		prog := c.SsaPkg.Prog
 		for m := range named.Methods() { // m is *types.Func; NumMethods/Method(i) also works
 			fn := prog.FuncValue(m) // *ssa.Function for the declared method

@@ -24,7 +24,7 @@ func MemberTree(m ssa.Member) {
 	fmt.Printf("Member: %s (%T)\n", m.Name(), m)
 	switch v := m.(type) {
 	case *ssa.Function:
-		FunctionTree(v, `  `, map[*ssa.Function]bool{})
+		FunctionTree(v, `  `, nil)
 	case *ssa.Global:
 		fmt.Printf("  └─ Global: %s : %s\n", v.Name(), v.Type())
 	case *ssa.Type:
@@ -53,6 +53,9 @@ func FunctionTree(fn *ssa.Function, indent string, visited map[*ssa.Function]boo
 	if fn == nil {
 		fmt.Printf("%s└─ <nil *ssa.Function>\n", indent)
 		return
+	}
+	if visited == nil {
+		visited = map[*ssa.Function]bool{}
 	}
 	if visited[fn] {
 		fmt.Printf("%s└─ Function %s (already visited)\n", indent, fn.String())
