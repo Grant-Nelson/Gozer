@@ -204,3 +204,23 @@ TODO: `if false {` or `if true {`
 ### Index Boundaries
 
 TODO: Check for out-of-bounds only when needing too.
+
+### Copy Receivers & Parameters
+
+TODO: Check for mutations of receivers or parameters
+    or any shallow field inside of a receiver or parameter to
+    determine if the data must be copied for pass by value.
+
+TODO: This also needs to be done for result values in the locations
+    that a result is returned. If the result was passed by value,
+    then if it is modified or passed by pointer then it must be copied.
+    If the value is returned by value again, then it doesn't have to
+    be analyzed at that point since the function using the result
+    will be performing this same analysis.
+
+TODO: Creating a reference is not a modification, however if the pointer
+    is passed or returned to another function or if the pointer is compared
+    to another pointer, or many other reasons, then the value should be
+    treated as if it is modified so that a copy is made. This makes sure
+    that the pointer being created is for the copy not the original
+    (when dealing with pass by value).

@@ -13,6 +13,7 @@ import (
 	"github.com/Grant-Nelson/Gozer/avail/assert"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/iterator"
+	"github.com/Grant-Nelson/Gozer/avail/logger"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
 	"github.com/Grant-Nelson/Gozer/compiler/ir/converter/debug"
 )
@@ -23,6 +24,10 @@ type Config struct {
 
 	// SsaPkg is the required SSA package to convert.
 	SsaPkg *ssa.Package
+
+	// Logger is the optional logger to write logs out to.
+	// If nil, then no logs will be written.
+	Logger *logger.Logger
 
 	// ErrGroup is optional to collect multiple errors before
 	// failing, or nil to fail on the first error.
@@ -57,6 +62,7 @@ func ConvertPackage(cfg *Config) (p *ir.Package, err error) {
 		FileSet: cfg.SsaPkg.Prog.Fset,
 		Info:    cfg.AstPkg.TypesInfo,
 		Sizes:   cfg.AstPkg.TypesSizes,
+		Logger:  cfg.Logger,
 		Errors:  cfg.ErrGroup,
 
 		DisableEmbedding: cfg.DisableEmbedding,
@@ -77,6 +83,7 @@ type converter struct {
 	FileSet *token.FileSet
 	Info    *types.Info
 	Sizes   types.Sizes
+	Logger  *logger.Logger
 	Errors  *faults.ErrGroup
 
 	// Configurations
@@ -90,8 +97,8 @@ type converter struct {
 	functionMap   map[ssa.Value]*ir.FuncDef
 
 	// For a function
-	localVar map[ssa.Value]*ir.VarDef
 	curFunc  *ir.Func
+	localVar map[ssa.Value]*ir.VarDef
 
 	// For a block
 	curBlock *ir.Block
@@ -111,6 +118,19 @@ func (c *converter) addFault(f *faults.Fault) {
 	}
 }
 
+func (c *converter) clearPkgData() {
+	c.curPkg = nil
+	clear(c.globalMap)
+	clear(c.namedConstMap)
+	clear(c.typeMap)
+	clear(c.functionMap)
+}
+
+func (c *converter) clearFuncData() {
+	c.curFunc = nil
+	clear(c.localVar)
+}
+
 func (c *converter) FromPackage() *ir.Package {
 	pkg := c.SsaPkg
 	p := &ir.Package{
@@ -119,28 +139,17 @@ func (c *converter) FromPackage() *ir.Package {
 		FileSet: c.FileSet,
 		Sizes:   c.Sizes,
 	}
+	c.clearPkgData()
+	defer c.clearPkgData()
 	c.curPkg = p
-	clear(c.globalMap)
-	clear(c.namedConstMap)
-	clear(c.typeMap)
-	clear(c.functionMap)
-
-	// debug.Package(pkg) // TODO: REMOVE
 
 	names := slices.Sorted(maps.Keys(pkg.Members))
 	for _, name := range names {
 		c.PrepareMember(pkg.Members[name])
 	}
-
 	for _, name := range names {
 		c.FillMember(pkg.Members[name])
 	}
-
-	c.curPkg = nil
-	clear(c.globalMap)
-	clear(c.namedConstMap)
-	clear(c.typeMap)
-	clear(c.functionMap)
 	return p
 }
 
@@ -163,13 +172,17 @@ func (c *converter) PrepareMember(m ssa.Member) {
 	}
 }
 
-func (c *converter) PrepareFunction(f *ssa.Function) {
+func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
+	if def, ok := c.functionMap[f]; ok {
+		return def
+	}
+
 	if len(f.Synthetic) > 0 {
-		// TODO: Determine if any of the synthetic methods needs to be kept,
+		// TODO: Determine if any of the synthetic funcs/methods needs to be kept,
 		//       for example, check if test main is synthesized and can be used.
 		//       Note that synthetic methods have a nil Object.
-		fmt.Printf("Skipping Synthetic Function: %s\n", f.Synthetic)
-		return
+		c.Logger.Printf("Skipping Synthetic Function: %s\n", f.Synthetic)
+		return nil
 	}
 
 	if f.Object() == nil {
@@ -187,15 +200,21 @@ func (c *converter) PrepareFunction(f *ssa.Function) {
 			With(`object`, f.Object().String()))
 	}
 
-	mem := &ir.FuncDef{
+	def := &ir.FuncDef{
 		FuncObj: obj,
 		Func: &ir.Func{
 			FuncPos:   f.Pos(),
 			Signature: f.Signature,
 		},
 	}
-	c.functionMap[f] = mem
-	c.curPkg.Funcs = append(c.curPkg.Funcs, mem)
+	c.functionMap[f] = def
+	return def
+}
+
+func (c *converter) PrepareFunction(f *ssa.Function) {
+	if def := c.createFuncDefForFunction(f); def != nil {
+		c.curPkg.Funcs = append(c.curPkg.Funcs, def)
+	}
 }
 
 func (c *converter) PrepareGlobal(g *ssa.Global) {
@@ -244,12 +263,11 @@ func (c *converter) PrepareType(t *ssa.Type) {
 
 	if named, ok := t.Type().(*types.Named); ok {
 		prog := c.SsaPkg.Prog
-		for m := range named.Methods() { // m is *types.Func; NumMethods/Method(i) also works
-			fn := prog.FuncValue(m) // *ssa.Function for the declared method
-
-			debug.Function(fn)              // TODO: REMOVE
-			debug.FunctionTree(fn, ``, nil) // TODO: REMOVE
-			// fn.Signature.Recv() tells you whether the receiver is T or *T
+		for m := range named.Methods() {
+			f := prog.FuncValue(m)
+			if def := c.createFuncDefForFunction(f); def != nil {
+				mem.Methods = append(mem.Methods, def)
+			}
 		}
 	}
 }
@@ -303,10 +321,14 @@ func (c *converter) FillType(t *ssa.Type) {
 		return // Member is skipped
 	}
 
-	// debug.MemberTree(t) // TODO: REMOVE
-
-	// TODO: Implement
-	fmt.Printf("TypeDef: %v\n", t)
+	// Filling methods
+	if named, ok := t.Type().(*types.Named); ok {
+		prog := c.SsaPkg.Prog
+		for m := range named.Methods() {
+			f := prog.FuncValue(m)
+			c.FillFunction(f)
+		}
+	}
 }
 
 func (c *converter) FillFunction(f *ssa.Function) {
@@ -314,11 +336,12 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	if !ok || def == nil {
 		return // Member is skipped
 	}
+	c.clearFuncData()
+	defer c.clearFuncData()
 	c.curFunc = def.Func
-	clear(c.localVar)
 
-	// debug.Function(f) // TODO: REMOVE
-	// debug.MemberTree(f)    // TODO: REMOVE
+	debug.Function(f)   // TODO: REMOVE
+	debug.MemberTree(f) // TODO: REMOVE
 
 	// Setup parameters
 	params := make([]*ir.VarDef, len(f.Params))
@@ -365,9 +388,6 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	}
 
 	// TODO: Set def.ReturnBlocks
-
-	c.curFunc = nil
-	clear(c.localVar)
 }
 
 func (c *converter) getIrBlocks(blocks []*ssa.BasicBlock) []*ir.Block {
