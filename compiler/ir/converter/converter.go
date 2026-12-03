@@ -507,12 +507,16 @@ func (c *converter) FromValue(v ssa.Value) ir.Expr {
 	switch x := v.(type) {
 	case *ssa.BinOp:
 		return c.FromBinOp(x)
+	case *ssa.UnOp:
+		return c.FromUnOp(x)
 	case *ssa.Phi:
 		return c.FromPhi(x)
 	case *ssa.Call:
 		return c.FromCall(x)
 	case *ssa.Function:
 		return c.FromFuncRef(x)
+	case *ssa.FieldAddr:
+		return c.FromFieldAddr(x)
 	// Add more as needed
 	default:
 		panic(faults.New(`Unexpected value type`).
@@ -532,6 +536,23 @@ func (c *converter) FromBinOp(in *ssa.BinOp) ir.Expr {
 		OpPos:      in.Pos(),
 		Op:         c.FromBinaryOp(in.Op, in.Pos()),
 		Y:          c.FromOperand(in.Y),
+		ResultType: in.Type(),
+	}
+}
+
+func (c *converter) FromUnOp(in *ssa.UnOp) ir.Expr {
+	// TODO: If in.X is a FieldAddr or another type of address and this unary
+	// is a dereference, then we know (i) in.X is embedded so is only used here,
+	// and (ii) we can reduce this to a simple read without getting the address.
+	// Although, maybe that should be an optimization that should be applied
+	// in a remodel step, similar to how embedding should probably be done
+	// later as an optimization step after the SSA nodes have been converted
+	// into Gozer's IR.
+
+	return &ir.UnaryExpr{
+		X:          c.FromOperand(in.X),
+		OpPos:      in.Pos(),
+		Op:         c.FromUnaryOp(in.Op, in.Pos()),
 		ResultType: in.Type(),
 	}
 }
@@ -569,10 +590,26 @@ func (c *converter) FromCall(call *ssa.Call) ir.Expr {
 }
 
 func (c *converter) FromFuncRef(fn *ssa.Function) ir.Expr {
-	return &ir.FuncRef{
-		RefPos: fn.Pos(),
-		// TODO: Finish
+	if def, ok := c.functionMap[fn]; ok {
+		return def.Ref(fn.Pos())
 	}
+
+	panic(faults.New(`Unexpected function ref`).
+		With(`package`, c.SsaPkg.Pkg.Path()).
+		With(`operand`, fn.String()).
+		With(`pos`, c.pos(fn.Pos())).
+		With(`block`, c.curBlock.Index).
+		With(`instr index`, c.curInstr).
+		WithTypeOf(`type`, fn))
+}
+
+func (c *converter) FromFieldAddr(fa *ssa.FieldAddr) ir.Expr {
+	x := c.FromOperand(fa.X)
+
+	// TODO: Finish Implementing (probably using a selector)
+	fmt.Println(`Type for FieldAddr: `, x.String())
+
+	return nil
 }
 
 func (c *converter) FromOperand(v ssa.Value) ir.Expr {
@@ -617,7 +654,7 @@ func (c *converter) embeddable(v ssa.Value) bool {
 		return false
 	}
 	switch x := v.(type) {
-	case *ssa.BinOp:
+	case *ssa.BinOp, *ssa.FieldAddr:
 		return true
 	case *ssa.UnOp:
 		return x.Op != token.ARROW && !x.CommaOk
