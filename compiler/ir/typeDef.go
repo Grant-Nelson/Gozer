@@ -58,10 +58,15 @@ func (n *TypeDef) Ref(refPos token.Pos) *TypeRef {
 }
 
 func (n *TypeDef) String() string {
-	if n.TypeObj == nil {
-		return `<missing type obj>`
+	result := `<missing type obj>`
+	if n.TypeObj != nil {
+		result = toString(n.TypeObj)
 	}
-	return toString(n.TypeObj)
+	tail := ``
+	if len(n.Methods) > 0 {
+		tail = nlStr + linesString(n.Methods)
+	}
+	return result + tail
 }
 
 func (n *TypeDef) Children(yield func(Node) bool) {

@@ -4,6 +4,7 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
+	"strings"
 )
 
 // VarDef is the declaration/definition for a single variable.
@@ -65,7 +66,13 @@ func (n *VarDef) String() string {
 	if n.VarObj == nil {
 		result = `<missing var obj>`
 	} else if !n.Blank() {
-		result = `def ` + toString(n.VarObj)
+		result = toString(n.VarObj)
+		switch n.VarObj.Kind() {
+		case types.FieldVar, types.ParamVar, types.ResultVar:
+			result, _ = strings.CutPrefix(result, `var `)
+		default:
+			result = `def ` + result
+		}
 	}
 	if n.Value != nil {
 		result += ` = ` + toString(n.Value)

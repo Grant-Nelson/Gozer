@@ -606,7 +606,8 @@ func (c *converter) FromFuncRef(fn *ssa.Function) ir.Expr {
 func (c *converter) FromFieldAddr(fa *ssa.FieldAddr) ir.Expr {
 	x := c.FromOperand(fa.X)
 
-	// TODO: Finish Implementing (probably using a selector)
+	// TODO: Finish Implementing, probably using a selector or
+	// a VarDef so that composure for fields can be determined.
 	fmt.Println(`Type for FieldAddr: `, x.String())
 
 	return nil
