@@ -93,6 +93,16 @@ func (fn *FuncDef) Ref(refPos token.Pos) *FuncRef {
 }
 
 func (fn *FuncDef) String() string {
+	comment := ``
+	if len(fn.Comment) > 0 {
+		comment = fn.Comment
+		const trim = 60
+		if len(comment) > trim {
+			comment = comment[:trim-3] + `...`
+		}
+		comment = `# ` + comment + "\n"
+	}
+
 	flags := ``
 	if fn.Atomic {
 		flags = `<atomic> `
@@ -103,13 +113,14 @@ func (fn *FuncDef) String() string {
 	if fn.NoRace {
 		flags = `<no race> `
 	}
+
 	sig := `<missing func object>`
 	if fn.FuncObj != nil {
 		sig = fn.FuncObj.Signature().String()
 		sig, _ = strings.CutPrefix(sig, `func`)
 		sig = `func ` + fn.FuncObj.FullName() + ` ` + sig
 	}
-	return sig + ` ` + flags + toString(fn.Func)
+	return comment + sig + ` ` + flags + toString(fn.Func)
 }
 
 func (fn *FuncDef) ChildCount() int { return 1 + len(fn.Directives) }

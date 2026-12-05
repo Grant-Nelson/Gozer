@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"maps"
 	"slices"
+	"strings"
 
 	"golang.org/x/tools/go/packages"
 	"golang.org/x/tools/go/ssa"
@@ -131,6 +132,31 @@ func (c *converter) clearFuncData() {
 	clear(c.localVar)
 }
 
+type objectNode interface {
+	Pos() token.Pos
+	String() string
+	Object() types.Object
+}
+
+func (c *converter) GetObject[T types.Object](in objectNode) T {
+	if in.Object() == nil {
+		panic(faults.New(`Ssa node had null object`).
+			With(`pos`, c.pos(in.Pos())).
+			With(`node`, in.String()))
+	}
+
+	if obj, ok := in.Object().(T); ok {
+		return obj
+	}
+
+	panic(faults.New(`Ssa node had an unexpected object type`).
+		With(`pos`, c.pos(in.Pos())).
+		With(`node`, in.String()).
+		WithTypeOf(`object type`, in.Object()).
+		With(`object`, in.Object().String()).
+		WithTypeFor[T](`expected type`))
+}
+
 func (c *converter) FromPackage() *ir.Package {
 	pkg := c.SsaPkg
 	p := &ir.Package{
@@ -185,28 +211,19 @@ func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
 		return nil
 	}
 
-	if f.Object() == nil {
-		panic(faults.New(`Function had null object`).
-			With(`pos`, c.pos(f.Pos())).
-			With(`name`, f.Name()))
-	}
-
-	obj, isObjFunc := f.Object().(*types.Func)
-	if !isObjFunc {
-		panic(faults.New(`Function had an unexpected object type`).
-			With(`pos`, c.pos(f.Pos())).
-			With(`name`, f.Name()).
-			WithTypeOf(`object type`, f.Object()).
-			With(`object`, f.Object().String()))
-	}
-
 	def := &ir.FuncDef{
-		FuncObj: obj,
+		FuncObj: c.GetObject[*types.Func](f),
 		Func: &ir.Func{
 			FuncPos:   f.Pos(),
 			Signature: f.Signature,
 		},
 	}
+
+	if cg := c.GetCommentGroup(f.Syntax()); cg != nil {
+		def.Comment = strings.TrimSpace(cg.Text())
+		def.Directives = c.FromCommentGroup(cg, def)
+	}
+
 	c.functionMap[f] = def
 	return def
 }
@@ -227,7 +244,7 @@ func (c *converter) PrepareGlobal(g *ssa.Global) {
 	}
 
 	mem := &ir.VarDef{
-		VarObj: g.Object().(*types.Var),
+		VarObj: c.GetObject[*types.Var](g),
 	}
 	c.globalMap[g] = mem
 	c.curPkg.Vars = append(c.curPkg.Vars, mem)
@@ -240,23 +257,8 @@ func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
 }
 
 func (c *converter) PrepareType(t *ssa.Type) {
-	if t.Object() == nil {
-		panic(faults.New(`Type had null object`).
-			With(`pos`, c.pos(t.Pos())).
-			With(`name`, t.Name()))
-	}
-
-	obj, isObjFunc := t.Object().(*types.TypeName)
-	if !isObjFunc {
-		panic(faults.New(`Type had an unexpected object type`).
-			With(`pos`, c.pos(t.Pos())).
-			With(`name`, t.Name()).
-			WithTypeOf(`object type`, t.Object()).
-			With(`object`, t.Object().String()))
-	}
-
 	mem := &ir.TypeDef{
-		TypeObj: obj,
+		TypeObj: c.GetObject[*types.TypeName](t),
 	}
 	c.typeMap[t] = mem
 	c.curPkg.Types = append(c.curPkg.Types, mem)
@@ -505,8 +507,12 @@ func (c *converter) FromValueInstruction(v ssa.Value) ir.Stmt {
 
 func (c *converter) FromValue(v ssa.Value) ir.Expr {
 	switch x := v.(type) {
+	case *ssa.Builtin:
+		return c.FromBuiltin(x)
 	case *ssa.BinOp:
 		return c.FromBinOp(x)
+	case *ssa.Const:
+		return c.FromConst(x)
 	case *ssa.UnOp:
 		return c.FromUnOp(x)
 	case *ssa.Phi:
@@ -528,6 +534,13 @@ func (c *converter) FromValue(v ssa.Value) ir.Expr {
 	}
 }
 
+func (c *converter) FromBuiltin(in *ssa.Builtin) ir.Expr {
+	return &ir.BuiltinRef{
+		RefPos:  in.Pos(),
+		Builtin: c.GetObject[*types.Builtin](in),
+	}
+}
+
 func (c *converter) FromBinOp(in *ssa.BinOp) ir.Expr {
 	// TODO: Handle <-channel obstruction
 
@@ -537,6 +550,14 @@ func (c *converter) FromBinOp(in *ssa.BinOp) ir.Expr {
 		Op:         c.FromBinaryOp(in.Op, in.Pos()),
 		Y:          c.FromOperand(in.Y),
 		ResultType: in.Type(),
+	}
+}
+
+func (c *converter) FromConst(in *ssa.Const) ir.Expr {
+	return &ir.BasicLit{
+		ValuePos:  in.Pos(),
+		ValueType: in.Type(),
+		Value:     in.Value,
 	}
 }
 
@@ -559,10 +580,7 @@ func (c *converter) FromUnOp(in *ssa.UnOp) ir.Expr {
 
 func (c *converter) FromPhi(phi *ssa.Phi) ir.Expr {
 	blocks := c.getIrBlocks(phi.Block().Preds)
-	values := make([]ir.Expr, len(phi.Edges))
-	for i, e := range phi.Edges {
-		values[i] = c.FromOperand(e)
-	}
+	values := c.FromOperandSlice(phi.Edges)
 	return &ir.PhiExpr{
 		Hint:   phi.Comment,
 		PhiPos: phi.Pos(),
@@ -572,10 +590,7 @@ func (c *converter) FromPhi(phi *ssa.Phi) ir.Expr {
 }
 
 func (c *converter) FromCall(call *ssa.Call) ir.Expr {
-	args := make([]ir.Expr, len(call.Call.Args))
-	for i, arg := range call.Call.Args {
-		args[i] = c.FromOperand(arg)
-	}
+	args := c.FromOperandSlice(call.Call.Args)
 
 	// TODO: Finish and set Follow
 
@@ -618,12 +633,11 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 		return c.FromValue(v)
 	}
 
-	if c, ok := v.(*ssa.Const); ok {
-		return &ir.BasicLit{
-			ValuePos:  c.Pos(),
-			ValueType: c.Type(),
-			Value:     c.Value,
-		}
+	switch v := v.(type) {
+	case *ssa.Const:
+		return c.FromConst(v)
+	case *ssa.Builtin:
+		return c.FromBuiltin(v)
 	}
 
 	if varDef, ok := c.localVar[v]; ok {
@@ -645,6 +659,14 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 		With(`block`, c.curBlock.Index).
 		With(`instr index`, c.curInstr).
 		WithTypeOf(`type`, v))
+}
+
+func (c *converter) FromOperandSlice[T ssa.Value, S []T](vs S) []ir.Expr {
+	es := make([]ir.Expr, len(vs))
+	for i, v := range vs {
+		es[i] = c.FromOperand(v)
+	}
+	return es
 }
 
 func (c *converter) embeddable(v ssa.Value) bool {

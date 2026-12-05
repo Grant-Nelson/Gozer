@@ -363,12 +363,20 @@ func TestConverter_AtomicFunc(t *testing.T) {
 	checkFile(t, lines(
 		`package t`,
 		``,
+		`// foo is an atomic function.`,
+		`//`,
 		`//gozer:atomic`,
 		`func foo() {}`,
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    # foo is an atomic function.`,
+		`    func $.foo () <atomic> {`,
+		`      block 0 ()<entry> {`,
+		`        return`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }
