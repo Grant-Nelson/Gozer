@@ -17,7 +17,7 @@ func (c *converter) GetCommentGroup(n ast.Node) *ast.CommentGroup {
 			With(`package`, c.SsaPkg.Pkg.Path()))
 	case *ast.FuncDecl:
 		return n.Doc
-	case *ast.FuncLit:
+	case *ast.FuncLit, *ast.RangeStmt:
 		return nil
 	default:
 		panic(faults.New(`Unexpected syntax type for comment`).

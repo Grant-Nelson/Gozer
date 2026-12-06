@@ -252,6 +252,14 @@ func (c *converter) PrepareGlobal(g *ssa.Global) {
 
 func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
 	mem := &ir.ConstDef{}
+
+	/*
+		if cg := c.GetCommentGroup(nc.Syntax()); cg != nil {
+			def.Comment = strings.TrimSpace(cg.Text())
+			def.Directives = c.FromCommentGroup(cg, def)
+		}
+	*/
+
 	c.namedConstMap[nc] = mem
 	c.curPkg.Consts = append(c.curPkg.Consts, mem)
 }
@@ -260,6 +268,14 @@ func (c *converter) PrepareType(t *ssa.Type) {
 	mem := &ir.TypeDef{
 		TypeObj: c.GetObject[*types.TypeName](t),
 	}
+
+	/*
+		if cg := c.GetCommentGroup(nc.Syntax()); cg != nil {
+			def.Comment = strings.TrimSpace(cg.Text())
+			def.Directives = c.FromCommentGroup(cg, def)
+		}
+	*/
+
 	c.typeMap[t] = mem
 	c.curPkg.Types = append(c.curPkg.Types, mem)
 
