@@ -18,6 +18,10 @@ type VarDef struct {
 	// VarObj is the object for this variable.
 	VarObj *types.Var
 
+	// Parent is the type that this type is a field of.
+	// If nil, then this type is not a field.
+	Parent *TypeDef
+
 	// Value is the optional initial assigned of the variable or
 	// nil to initialize to zero or the variable is a parameter.
 	Value Expr
@@ -43,6 +47,7 @@ func (n *VarDef) Pos() token.Pos       { return n.VarObj.Pos() }
 func (n *VarDef) Type() types.Type     { return n.VarObj.Type() }
 func (n *VarDef) Object() types.Object { return n.VarObj }
 func (n *VarDef) Name() string         { return n.VarObj.Name() }
+func (n *VarDef) Kind() types.VarKind  { return n.VarObj.Kind() }
 func (n *VarDef) Blank() bool          { return n.Name() == `_` }
 func (n *VarDef) RefCount() int        { return len(n.Refs) }
 
@@ -62,6 +67,7 @@ func (n *VarDef) Ref(refPos token.Pos) *VarRef {
 }
 
 func (n *VarDef) String() string {
+	comment := trimComment(n.Comment)
 	result := `_`
 	if n.VarObj == nil {
 		result = `<missing var obj>`
@@ -77,7 +83,7 @@ func (n *VarDef) String() string {
 	if n.Value != nil {
 		result += ` = ` + toString(n.Value)
 	}
-	return result
+	return comment + result
 }
 
 func (n *VarDef) ChildCount() int { return 1 + len(n.Directives) }

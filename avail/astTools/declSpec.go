@@ -5,10 +5,10 @@ import (
 	"go/token"
 
 	"github.com/Grant-Nelson/Gozer/avail/iterator"
+	"github.com/Grant-Nelson/Gozer/avail/predicate"
 )
 
 type DeclSpecIteratorValue struct {
-	FileSet    *token.FileSet
 	File       *ast.File
 	DeclIndex  int
 	SpecIndex  int
@@ -20,29 +20,21 @@ type DeclSpecIteratorValue struct {
 	Node       ast.Node
 }
 
-func (ds *DeclSpecIteratorValue) Start() token.Position {
-	return ds.Position(ds.Node.Pos())
+func (ds *DeclSpecIteratorValue) Pos() token.Pos {
+	return ds.Node.Pos()
 }
 
-func (ds *DeclSpecIteratorValue) End() token.Position {
-	return ds.Position(ds.Node.End())
-}
-
-func (ds *DeclSpecIteratorValue) Position(pos token.Pos) token.Position {
-	return ds.FileSet.Position(pos)
-}
-
-func JoinComments(cgs ...*ast.CommentGroup) []*ast.Comment {
+func JoinComments(cgs ...*ast.CommentGroup) *ast.CommentGroup {
 	result := []*ast.Comment{}
 	for _, cg := range cgs {
 		if cg != nil {
 			result = append(result, cg.List...)
 		}
 	}
-	return result
+	return &ast.CommentGroup{List: result}
 }
 
-func (ds *DeclSpecIteratorValue) Comments() []*ast.Comment {
+func (ds *DeclSpecIteratorValue) Comments() *ast.CommentGroup {
 	switch {
 	case ds.FuncDecl != nil:
 		return JoinComments(ds.FuncDecl.Doc)
@@ -56,45 +48,45 @@ func (ds *DeclSpecIteratorValue) Comments() []*ast.Comment {
 	return nil
 }
 
-func newDeclSpecIteratorFunc(fSet *token.FileSet, f *ast.File, i int, d *ast.FuncDecl) *DeclSpecIteratorValue {
-	return &DeclSpecIteratorValue{FileSet: fSet, File: f, DeclIndex: i, FuncDecl: d, SpecIndex: -1, Node: d}
+func newDeclSpecIteratorFunc(f *ast.File, i int, d *ast.FuncDecl) *DeclSpecIteratorValue {
+	return &DeclSpecIteratorValue{File: f, DeclIndex: i, FuncDecl: d, SpecIndex: -1, Node: d}
 }
 
-func newDeclSpecIteratorType(fSet *token.FileSet, f *ast.File, i, j int, d *ast.GenDecl, s *ast.TypeSpec) *DeclSpecIteratorValue {
-	return &DeclSpecIteratorValue{FileSet: fSet, File: f, DeclIndex: i, SpecIndex: j, GenDecl: d, TypeSpec: s, Node: s}
+func newDeclSpecIteratorType(f *ast.File, i, j int, d *ast.GenDecl, s *ast.TypeSpec) *DeclSpecIteratorValue {
+	return &DeclSpecIteratorValue{File: f, DeclIndex: i, SpecIndex: j, GenDecl: d, TypeSpec: s, Node: s}
 }
 
-func newDeclSpecIteratorValue(fSet *token.FileSet, f *ast.File, i, j int, d *ast.GenDecl, s *ast.ValueSpec) *DeclSpecIteratorValue {
-	return &DeclSpecIteratorValue{FileSet: fSet, File: f, DeclIndex: i, SpecIndex: j, GenDecl: d, ValueSpec: s, Node: s}
+func newDeclSpecIteratorValue(f *ast.File, i, j int, d *ast.GenDecl, s *ast.ValueSpec) *DeclSpecIteratorValue {
+	return &DeclSpecIteratorValue{File: f, DeclIndex: i, SpecIndex: j, GenDecl: d, ValueSpec: s, Node: s}
 }
 
-func newDeclSpecIteratorImport(fSet *token.FileSet, f *ast.File, i, j int, d *ast.GenDecl, s *ast.ImportSpec) *DeclSpecIteratorValue {
-	return &DeclSpecIteratorValue{FileSet: fSet, File: f, DeclIndex: i, SpecIndex: j, GenDecl: d, ImportSpec: s, Node: s}
+func newDeclSpecIteratorImport(f *ast.File, i, j int, d *ast.GenDecl, s *ast.ImportSpec) *DeclSpecIteratorValue {
+	return &DeclSpecIteratorValue{File: f, DeclIndex: i, SpecIndex: j, GenDecl: d, ImportSpec: s, Node: s}
 }
 
 // DeclSpecs iterates through all the declarations and
 // specifications in the file.
-func DeclSpecs(fSet *token.FileSet, f *ast.File) iterator.Iterator[*DeclSpecIteratorValue] {
+func DeclSpecs(f *ast.File) iterator.Iterator[*DeclSpecIteratorValue] {
 	return func(yield func(v *DeclSpecIteratorValue) bool) {
 		for i, decl := range f.Decls {
 			switch d := decl.(type) {
 			case *ast.FuncDecl:
-				if !yield(newDeclSpecIteratorFunc(fSet, f, i, d)) {
+				if !yield(newDeclSpecIteratorFunc(f, i, d)) {
 					return
 				}
 			case *ast.GenDecl:
 				for j, spec := range d.Specs {
 					switch s := spec.(type) {
 					case *ast.ImportSpec:
-						if !yield(newDeclSpecIteratorImport(fSet, f, i, j, d, s)) {
+						if !yield(newDeclSpecIteratorImport(f, i, j, d, s)) {
 							return
 						}
 					case *ast.TypeSpec:
-						if !yield(newDeclSpecIteratorType(fSet, f, i, j, d, s)) {
+						if !yield(newDeclSpecIteratorType(f, i, j, d, s)) {
 							return
 						}
 					case *ast.ValueSpec:
-						if !yield(newDeclSpecIteratorValue(fSet, f, i, j, d, s)) {
+						if !yield(newDeclSpecIteratorValue(f, i, j, d, s)) {
 							return
 						}
 					}
@@ -102,4 +94,64 @@ func DeclSpecs(fSet *token.FileSet, f *ast.File) iterator.Iterator[*DeclSpecIter
 			}
 		}
 	}
+}
+
+func IsPos[T interface{ Pos() token.Pos }](p token.Pos) predicate.Predicate[T] {
+	return func(t T) bool { return t.Pos() == p }
+}
+
+func FuncDecls(f *ast.File) iterator.Iterator[*DeclSpecIteratorValue] {
+	return func(yield func(v *DeclSpecIteratorValue) bool) {
+		for i, decl := range f.Decls {
+			d, ok := decl.(*ast.FuncDecl)
+			if ok && !yield(newDeclSpecIteratorFunc(f, i, d)) {
+				return
+			}
+		}
+	}
+}
+
+func FindFuncDecl(f *ast.File, p token.Pos) *DeclSpecIteratorValue {
+	d, _ := FuncDecls(f).Where(IsPos[*DeclSpecIteratorValue](p)).First()
+	return d
+}
+
+func ValueSpecs(f *ast.File) iterator.Iterator[*DeclSpecIteratorValue] {
+	return func(yield func(v *DeclSpecIteratorValue) bool) {
+		for i, decl := range f.Decls {
+			if d, ok := decl.(*ast.GenDecl); ok {
+				for j, spec := range d.Specs {
+					s, ok := spec.(*ast.ValueSpec)
+					if ok && !yield(newDeclSpecIteratorValue(f, i, j, d, s)) {
+						return
+					}
+				}
+			}
+		}
+	}
+}
+
+func FindValueSpecs(f *ast.File, p token.Pos) *DeclSpecIteratorValue {
+	d, _ := ValueSpecs(f).Where(IsPos[*DeclSpecIteratorValue](p)).First()
+	return d
+}
+
+func TypeSpecs(f *ast.File) iterator.Iterator[*DeclSpecIteratorValue] {
+	return func(yield func(v *DeclSpecIteratorValue) bool) {
+		for i, decl := range f.Decls {
+			if d, ok := decl.(*ast.GenDecl); ok {
+				for j, spec := range d.Specs {
+					s, ok := spec.(*ast.TypeSpec)
+					if ok && !yield(newDeclSpecIteratorType(f, i, j, d, s)) {
+						return
+					}
+				}
+			}
+		}
+	}
+}
+
+func FindTypeSpec(f *ast.File, p token.Pos) *DeclSpecIteratorValue {
+	d, _ := TypeSpecs(f).Where(IsPos[*DeclSpecIteratorValue](p)).First()
+	return d
 }

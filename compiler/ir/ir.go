@@ -95,6 +95,17 @@ func toString(t any) string {
 	}
 }
 
+func trimComment(c string) string {
+	if len(c) <= 0 {
+		return ``
+	}
+	const trim = 60
+	if len(c) > trim {
+		c = c[:trim-3] + `...`
+	}
+	return `# ` + c + "\n"
+}
+
 func cmpPos[T interface{ Pos() token.Pos }](a, b T) int {
 	return cmp.Compare(a.Pos(), b.Pos())
 }

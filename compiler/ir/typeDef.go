@@ -13,7 +13,12 @@ type TypeDef struct {
 	// Directives attached to this type declaration.
 	Directives []Directive
 
+	// TypeObj is the object type for this type definition.
 	TypeObj *types.TypeName
+
+	// Fields are the fields for this type is the type
+	// is has an underlying struct or for synthesized fields.
+	Fields []*VarDef
 
 	// Methods are the functions that have this type or
 	// the pointer for this type as the receiver.
@@ -58,6 +63,7 @@ func (n *TypeDef) Ref(refPos token.Pos) *TypeRef {
 }
 
 func (n *TypeDef) String() string {
+	comment := trimComment(n.Comment)
 	result := `<missing type obj>`
 	if n.TypeObj != nil {
 		result = toString(n.TypeObj)
@@ -66,7 +72,7 @@ func (n *TypeDef) String() string {
 	if len(n.Methods) > 0 {
 		tail = nlStr + linesString(n.Methods)
 	}
-	return result + tail
+	return comment + result + tail
 }
 
 func (n *TypeDef) Children(yield func(Node) bool) {

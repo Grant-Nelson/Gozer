@@ -61,7 +61,7 @@ var (
 )
 
 func (a *augAdd) ModifyAstFile(f *ast.File) (bool, error) {
-	for id := range astTools.Idents(a.pkg.Ast.Fset, f) {
+	for id := range astTools.Idents(f) {
 		if err := a.checkForExistingId(id); err != nil {
 			return false, err
 		}
@@ -115,7 +115,7 @@ func (a *augAdd) checkForExistingId(id *astTools.IdentIteratorValue) error {
 	}
 	return a.errGroup.Add(faults.From(ErrAugAddIdAlreadyExists).
 		With(`package path`, a.pkg.PkgPath()).
-		With(`original pos`, id.Start()).
+		With(`original pos`, a.pkg.Position(id.Pos())).
 		With(`augmenter pos`, a.pkg.Position(pos)).
 		With(`identifier`, id.Ident))
 }
@@ -129,7 +129,7 @@ func (a *augAdd) tryToAddFields(id *astTools.IdentIteratorValue) error {
 	if id.TypeSpec == nil {
 		return a.errGroup.Add(faults.From(ErrAugAddStructIdNotForType).
 			With(`package path`, a.pkg.PkgPath()).
-			With(`original pos`, id.Start()).
+			With(`original pos`, a.pkg.Position(id.Pos())).
 			With(`augmenter pos`, a.pkg.Position(fieldsToAdd.Pos())).
 			With(`identifier`, id.Ident))
 	}
@@ -137,7 +137,7 @@ func (a *augAdd) tryToAddFields(id *astTools.IdentIteratorValue) error {
 	if !ok {
 		return a.errGroup.Add(faults.From(ErrAugAddStructTypeMismatch).
 			With(`package path`, a.pkg.PkgPath()).
-			With(`original pos`, id.Start()).
+			With(`original pos`, a.pkg.Position(id.Pos())).
 			With(`augmenter pos`, a.pkg.Position(fieldsToAdd.Pos())).
 			With(`identifier`, id.Ident))
 	}
@@ -157,9 +157,9 @@ func (a *augAdd) tryToAddFields(id *astTools.IdentIteratorValue) error {
 			}
 			return a.errGroup.Add(faults.From(ErrAugAddIdFieldAlreadyExists).
 				With(`package path`, a.pkg.PkgPath()).
-				With(`original struct pos`, id.Start()).
+				With(`original struct pos`, a.pkg.Position(id.Pos())).
 				With(`augmenter struct pos`, a.pkg.Position(fieldsToAdd.Pos())).
-				With(`original field pos`, id.Position(name.Pos())).
+				With(`original field pos`, a.pkg.Position(name.Pos())).
 				With(`augmenter field pos`, a.pkg.Position(pos)).
 				With(`struct identifier`, id.Ident).
 				With(`field identifier`, name.Name))
@@ -180,7 +180,7 @@ func (a *augAdd) tryToAddMethods(id *astTools.IdentIteratorValue) error {
 	if id.TypeSpec == nil {
 		return a.errGroup.Add(faults.From(ErrAugAddInterfaceIdNotForType).
 			With(`package path`, a.pkg.PkgPath()).
-			With(`original pos`, id.Start()).
+			With(`original pos`, a.pkg.Position(id.Pos())).
 			With(`augmenter pos`, a.pkg.Position(methodsToAdd.Pos())).
 			With(`identifier`, id.Ident))
 	}
@@ -188,7 +188,7 @@ func (a *augAdd) tryToAddMethods(id *astTools.IdentIteratorValue) error {
 	if !ok {
 		return a.errGroup.Add(faults.From(ErrAugAddInterfaceTypeMismatch).
 			With(`package path`, a.pkg.PkgPath()).
-			With(`original pos`, id.Start()).
+			With(`original pos`, a.pkg.Position(id.Pos())).
 			With(`augmenter pos`, a.pkg.Position(methodsToAdd.Pos())).
 			With(`identifier`, id.Ident))
 	}
@@ -208,9 +208,9 @@ func (a *augAdd) tryToAddMethods(id *astTools.IdentIteratorValue) error {
 			}
 			return a.errGroup.Add(faults.From(ErrAugAddIdMethodAlreadyExists).
 				With(`package path`, a.pkg.PkgPath()).
-				With(`original interface pos`, id.Start()).
+				With(`original interface pos`, a.pkg.Position(id.Pos())).
 				With(`augmenter interface pos`, a.pkg.Position(methodsToAdd.Pos())).
-				With(`original method pos`, id.Position(name.Pos())).
+				With(`original method pos`, a.pkg.Position(name.Pos())).
 				With(`augmenter method pos`, a.pkg.Position(pos)).
 				With(`interface identifier`, id.Ident).
 				With(`method identifier`, name.Name))

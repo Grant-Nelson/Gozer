@@ -172,9 +172,9 @@ func (d *Directives) Join(d2 *Directives, pkgPath string, pos token.Position) (d
 	return mod.dv, nil
 }
 
-func readDirectives(comments []*ast.Comment) iterator.Iterator[*ast.Directive] {
+func readDirectives(cg *ast.CommentGroup) iterator.Iterator[*ast.Directive] {
 	return func(yield func(*ast.Directive) bool) {
-		for d := range astTools.Directives(comments) {
+		for d := range astTools.Directives(cg) {
 			if d.Tool == directiveTool && directiveNames[d.Name] && !yield(d) {
 				return
 			}
@@ -196,11 +196,11 @@ func parseDirective(d *ast.Directive) []string {
 }
 
 // Read will read the given comments and gather the directives in those comments.
-func Read(comments []*ast.Comment, pkgPath string, pos token.Position) (dv *Directives, err error) {
+func Read(cg *ast.CommentGroup, pkgPath string, pos token.Position) (dv *Directives, err error) {
 	defer faults.Recover(&err)
 
 	dm := map[string][]string{}
-	for d := range readDirectives(comments) {
+	for d := range readDirectives(cg) {
 		dm[d.Name] = parseDirective(d)
 	}
 
@@ -425,6 +425,6 @@ func (mod *directiveMod) checkRemainder() {
 }
 
 func RemoveDirectives(cg *ast.CommentGroup) {
-	group := readDirectives(cg.List).ToSlice()
+	group := readDirectives(cg).ToSlice()
 	astTools.RemoveDirectives(cg, group...)
 }

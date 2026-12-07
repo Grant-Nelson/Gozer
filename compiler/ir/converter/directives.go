@@ -10,24 +10,6 @@ import (
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
 )
 
-func (c *converter) GetCommentGroup(n ast.Node) *ast.CommentGroup {
-	switch n := n.(type) {
-	case nil:
-		panic(faults.New(`Unexpected nil syntax node for comment`).
-			With(`package`, c.SsaPkg.Pkg.Path()))
-	case *ast.FuncDecl:
-		return n.Doc
-	case *ast.FuncLit, *ast.RangeStmt:
-		return nil
-	default:
-		panic(faults.New(`Unexpected syntax type for comment`).
-			With(`package`, c.SsaPkg.Pkg.Path()).
-			WithF(`node`, `%v`, n).
-			With(`pos`, c.pos(n.Pos())).
-			WithTypeOf(`type`, n))
-	}
-}
-
 // FromCommentGroup reads directives out of the comment group.
 //
 // The given target is the node that the comment group is associated with.
@@ -36,7 +18,7 @@ func (c *converter) GetCommentGroup(n ast.Node) *ast.CommentGroup {
 // and there are only a few that will apply directly to the target.
 func (c *converter) FromCommentGroup(cg *ast.CommentGroup, target ir.Node) []ir.Directive {
 	ds := []ir.Directive{}
-	for d := range astTools.DirectivesFromGroup(cg) {
+	for d := range astTools.Directives(cg) {
 		if dt := c.FromDirective(d, target); dt != nil {
 			ds = append(ds, dt)
 		}

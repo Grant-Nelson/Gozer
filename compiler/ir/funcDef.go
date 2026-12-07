@@ -93,16 +93,7 @@ func (fn *FuncDef) Ref(refPos token.Pos) *FuncRef {
 }
 
 func (fn *FuncDef) String() string {
-	comment := ``
-	if len(fn.Comment) > 0 {
-		comment = fn.Comment
-		const trim = 60
-		if len(comment) > trim {
-			comment = comment[:trim-3] + `...`
-		}
-		comment = `# ` + comment + "\n"
-	}
-
+	comment := trimComment(fn.Comment)
 	flags := ``
 	if fn.Atomic {
 		flags = `<atomic> `

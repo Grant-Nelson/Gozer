@@ -8,9 +8,12 @@ import (
 	"github.com/Grant-Nelson/Gozer/avail/iterator"
 )
 
-func Directives(comments []*ast.Comment) iterator.Iterator[*ast.Directive] {
+func Directives(cg *ast.CommentGroup) iterator.Iterator[*ast.Directive] {
+	if cg == nil || len(cg.List) <= 0 {
+		return iterator.Empty[*ast.Directive]()
+	}
 	return func(yield func(*ast.Directive) bool) {
-		for _, cm := range comments {
+		for _, cm := range cg.List {
 			if cm != nil {
 				d := DirectivesFromComment(cm)
 				if d != nil && !yield(d) {
@@ -19,13 +22,6 @@ func Directives(comments []*ast.Comment) iterator.Iterator[*ast.Directive] {
 			}
 		}
 	}
-}
-
-func DirectivesFromGroup(cg *ast.CommentGroup) iterator.Iterator[*ast.Directive] {
-	if cg == nil {
-		return iterator.Empty[*ast.Directive]()
-	}
-	return Directives(cg.List)
 }
 
 func DirectivesFromComment(cm *ast.Comment) *ast.Directive {

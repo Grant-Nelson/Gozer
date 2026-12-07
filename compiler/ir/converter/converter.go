@@ -2,6 +2,7 @@ package converter
 
 import (
 	"fmt"
+	"go/ast"
 	"go/token"
 	"go/types"
 	"maps"
@@ -219,9 +220,9 @@ func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
 		},
 	}
 
-	if cg := c.GetCommentGroup(f.Syntax()); cg != nil {
-		def.Comment = strings.TrimSpace(cg.Text())
-		def.Directives = c.FromCommentGroup(cg, def)
+	if fd, ok := f.Syntax().(*ast.FuncDecl); ok && fd.Doc != nil {
+		def.Comment = strings.TrimSpace(fd.Doc.Text())
+		def.Directives = c.FromCommentGroup(fd.Doc, def)
 	}
 
 	c.functionMap[f] = def
@@ -251,14 +252,15 @@ func (c *converter) PrepareGlobal(g *ssa.Global) {
 }
 
 func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
-	mem := &ir.ConstDef{}
+	mem := &ir.ConstDef{
+		ConstObj: c.GetObject[*types.Const](nc),
+	}
 
-	/*
-		if cg := c.GetCommentGroup(nc.Syntax()); cg != nil {
-			def.Comment = strings.TrimSpace(cg.Text())
-			def.Directives = c.FromCommentGroup(cg, def)
-		}
-	*/
+	// TODO: Use a map to only scan for comments once.
+	//if cg := c.GetCommentForDeclSpec(nc.Pos()); cg != nil {
+	//	mem.Comment = strings.TrimSpace(cg.Text())
+	//	mem.Directives = c.FromCommentGroup(cg, mem)
+	//}
 
 	c.namedConstMap[nc] = mem
 	c.curPkg.Consts = append(c.curPkg.Consts, mem)
@@ -269,12 +271,11 @@ func (c *converter) PrepareType(t *ssa.Type) {
 		TypeObj: c.GetObject[*types.TypeName](t),
 	}
 
-	/*
-		if cg := c.GetCommentGroup(nc.Syntax()); cg != nil {
-			def.Comment = strings.TrimSpace(cg.Text())
-			def.Directives = c.FromCommentGroup(cg, def)
-		}
-	*/
+	// TODO: Use a map to only scan for comments once.
+	//if cg := c.GetCommentForDeclSpec(t.Pos()); cg != nil {
+	//	mem.Comment = strings.TrimSpace(cg.Text())
+	//	mem.Directives = c.FromCommentGroup(cg, mem)
+	//}
 
 	c.typeMap[t] = mem
 	c.curPkg.Types = append(c.curPkg.Types, mem)
