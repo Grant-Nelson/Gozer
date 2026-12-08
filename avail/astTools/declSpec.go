@@ -39,10 +39,13 @@ func (ds *DeclSpecIteratorValue) Comments() *ast.CommentGroup {
 	case ds.FuncDecl != nil:
 		return JoinComments(ds.FuncDecl.Doc)
 	case ds.TypeSpec != nil:
+		// TODO: If TypeSpec index is 0 then add GenDecl.Doc, otherwise skip.
 		return JoinComments(ds.GenDecl.Doc, ds.TypeSpec.Doc, ds.TypeSpec.Comment)
 	case ds.ValueSpec != nil:
+		// TODO: If ValueSpec index is 0 then add GenDecl.Doc, otherwise skip.
 		return JoinComments(ds.GenDecl.Doc, ds.ValueSpec.Doc, ds.ValueSpec.Comment)
 	case ds.ImportSpec != nil:
+		// TODO: If ImportSpec index is 0 then add GenDecl.Doc, otherwise skip.
 		return JoinComments(ds.GenDecl.Doc, ds.ImportSpec.Doc, ds.ImportSpec.Comment)
 	}
 	return nil

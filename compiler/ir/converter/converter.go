@@ -13,11 +13,11 @@ import (
 	"golang.org/x/tools/go/ssa"
 
 	"github.com/Grant-Nelson/Gozer/avail/assert"
+	"github.com/Grant-Nelson/Gozer/avail/astTools"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/iterator"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
-	"github.com/Grant-Nelson/Gozer/compiler/ir/converter/debug"
 )
 
 type Config struct {
@@ -73,6 +73,7 @@ func ConvertPackage(cfg *Config) (p *ir.Package, err error) {
 		namedConstMap: map[*ssa.NamedConst]*ir.ConstDef{},
 		typeMap:       map[*ssa.Type]*ir.TypeDef{},
 		functionMap:   map[ssa.Value]*ir.FuncDef{},
+		commentMap:    map[token.Pos]*ast.CommentGroup{},
 
 		localVar: map[ssa.Value]*ir.VarDef{},
 	}
@@ -88,15 +89,14 @@ type converter struct {
 	Logger  *logger.Logger
 	Errors  *faults.ErrGroup
 
-	// Configurations
 	DisableEmbedding bool
 
-	// For a package
-	curPkg        *ir.Package
+	irPkg         *ir.Package
 	globalMap     map[ssa.Value]*ir.VarDef
 	namedConstMap map[*ssa.NamedConst]*ir.ConstDef
 	typeMap       map[*ssa.Type]*ir.TypeDef
 	functionMap   map[ssa.Value]*ir.FuncDef
+	commentMap    map[token.Pos]*ast.CommentGroup
 
 	// For a function
 	curFunc  *ir.Func
@@ -121,16 +121,25 @@ func (c *converter) addFault(f *faults.Fault) {
 }
 
 func (c *converter) clearPkgData() {
-	c.curPkg = nil
+	c.irPkg = nil
 	clear(c.globalMap)
 	clear(c.namedConstMap)
 	clear(c.typeMap)
 	clear(c.functionMap)
+	clear(c.commentMap)
 }
 
 func (c *converter) clearFuncData() {
 	c.curFunc = nil
 	clear(c.localVar)
+}
+
+func (c *converter) prepareComments() {
+	for _, f := range c.AstPkg.Syntax {
+		for d := range astTools.DeclSpecs(f) {
+			println(d.Comments()) // TODO: Finish
+		}
+	}
 }
 
 type objectNode interface {
@@ -168,7 +177,8 @@ func (c *converter) FromPackage() *ir.Package {
 	}
 	c.clearPkgData()
 	defer c.clearPkgData()
-	c.curPkg = p
+	c.irPkg = p
+	c.prepareComments()
 
 	names := slices.Sorted(maps.Keys(pkg.Members))
 	for _, name := range names {
@@ -231,7 +241,7 @@ func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
 
 func (c *converter) PrepareFunction(f *ssa.Function) {
 	if def := c.createFuncDefForFunction(f); def != nil {
-		c.curPkg.Funcs = append(c.curPkg.Funcs, def)
+		c.irPkg.Funcs = append(c.irPkg.Funcs, def)
 	}
 }
 
@@ -248,7 +258,7 @@ func (c *converter) PrepareGlobal(g *ssa.Global) {
 		VarObj: c.GetObject[*types.Var](g),
 	}
 	c.globalMap[g] = mem
-	c.curPkg.Vars = append(c.curPkg.Vars, mem)
+	c.irPkg.Vars = append(c.irPkg.Vars, mem)
 }
 
 func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
@@ -263,7 +273,7 @@ func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
 	//}
 
 	c.namedConstMap[nc] = mem
-	c.curPkg.Consts = append(c.curPkg.Consts, mem)
+	c.irPkg.Consts = append(c.irPkg.Consts, mem)
 }
 
 func (c *converter) PrepareType(t *ssa.Type) {
@@ -278,7 +288,7 @@ func (c *converter) PrepareType(t *ssa.Type) {
 	//}
 
 	c.typeMap[t] = mem
-	c.curPkg.Types = append(c.curPkg.Types, mem)
+	c.irPkg.Types = append(c.irPkg.Types, mem)
 
 	if named, ok := t.Type().(*types.Named); ok {
 		prog := c.SsaPkg.Prog
@@ -359,8 +369,8 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	defer c.clearFuncData()
 	c.curFunc = def.Func
 
-	debug.Function(f)   // TODO: REMOVE
-	debug.MemberTree(f) // TODO: REMOVE
+	//debug.Function(f)   // TODO: REMOVE
+	//debug.MemberTree(f) // TODO: REMOVE
 
 	// Setup parameters
 	params := make([]*ir.VarDef, len(f.Params))
