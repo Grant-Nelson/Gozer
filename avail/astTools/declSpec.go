@@ -31,6 +31,9 @@ func JoinComments(cgs ...*ast.CommentGroup) *ast.CommentGroup {
 			result = append(result, cg.List...)
 		}
 	}
+	if len(result) <= 0 {
+		return nil
+	}
 	return &ast.CommentGroup{List: result}
 }
 
@@ -39,13 +42,19 @@ func (ds *DeclSpecIteratorValue) Comments() *ast.CommentGroup {
 	case ds.FuncDecl != nil:
 		return JoinComments(ds.FuncDecl.Doc)
 	case ds.TypeSpec != nil:
-		// TODO: If TypeSpec index is 0 then add GenDecl.Doc, otherwise skip.
+		if ds.SpecIndex > 0 {
+			return JoinComments(ds.TypeSpec.Doc, ds.TypeSpec.Comment)
+		}
 		return JoinComments(ds.GenDecl.Doc, ds.TypeSpec.Doc, ds.TypeSpec.Comment)
 	case ds.ValueSpec != nil:
-		// TODO: If ValueSpec index is 0 then add GenDecl.Doc, otherwise skip.
+		if ds.SpecIndex > 0 {
+			return JoinComments(ds.ValueSpec.Doc, ds.ValueSpec.Comment)
+		}
 		return JoinComments(ds.GenDecl.Doc, ds.ValueSpec.Doc, ds.ValueSpec.Comment)
 	case ds.ImportSpec != nil:
-		// TODO: If ImportSpec index is 0 then add GenDecl.Doc, otherwise skip.
+		if ds.SpecIndex > 0 {
+			return JoinComments(ds.ImportSpec.Doc, ds.ImportSpec.Comment)
+		}
 		return JoinComments(ds.GenDecl.Doc, ds.ImportSpec.Doc, ds.ImportSpec.Comment)
 	}
 	return nil

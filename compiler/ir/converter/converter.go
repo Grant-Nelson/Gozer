@@ -137,7 +137,12 @@ func (c *converter) clearFuncData() {
 func (c *converter) prepareComments() {
 	for _, f := range c.AstPkg.Syntax {
 		for d := range astTools.DeclSpecs(f) {
-			println(d.Comments()) // TODO: Finish
+			c.commentMap[d.Pos()] = d.Comments()
+			if d.TypeSpec != nil {
+				for f := range astTools.TypeFields(d.TypeSpec) {
+					c.commentMap[f.Pos()] = astTools.JoinComments(f.Doc, f.Comment)
+				}
+			}
 		}
 	}
 }
@@ -230,9 +235,16 @@ func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
 		},
 	}
 
-	if fd, ok := f.Syntax().(*ast.FuncDecl); ok && fd.Doc != nil {
-		def.Comment = strings.TrimSpace(fd.Doc.Text())
-		def.Directives = c.FromCommentGroup(fd.Doc, def)
+	var cg *ast.CommentGroup
+	if fd, ok := f.Syntax().(*ast.FuncDecl); ok && fd != nil && fd.Doc != nil {
+		cg = fd.Doc
+	}
+	if cg == nil {
+		cg = c.commentMap[f.Pos()]
+	}
+	if cg != nil {
+		def.Comment = strings.TrimSpace(cg.Text())
+		def.Directives = c.FromCommentGroup(cg, def)
 	}
 
 	c.functionMap[f] = def
@@ -266,11 +278,10 @@ func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
 		ConstObj: c.GetObject[*types.Const](nc),
 	}
 
-	// TODO: Use a map to only scan for comments once.
-	//if cg := c.GetCommentForDeclSpec(nc.Pos()); cg != nil {
-	//	mem.Comment = strings.TrimSpace(cg.Text())
-	//	mem.Directives = c.FromCommentGroup(cg, mem)
-	//}
+	if cg, ok := c.commentMap[nc.Pos()]; ok && cg != nil {
+		mem.Comment = strings.TrimSpace(cg.Text())
+		mem.Directives = c.FromCommentGroup(cg, mem)
+	}
 
 	c.namedConstMap[nc] = mem
 	c.irPkg.Consts = append(c.irPkg.Consts, mem)
@@ -281,11 +292,10 @@ func (c *converter) PrepareType(t *ssa.Type) {
 		TypeObj: c.GetObject[*types.TypeName](t),
 	}
 
-	// TODO: Use a map to only scan for comments once.
-	//if cg := c.GetCommentForDeclSpec(t.Pos()); cg != nil {
-	//	mem.Comment = strings.TrimSpace(cg.Text())
-	//	mem.Directives = c.FromCommentGroup(cg, mem)
-	//}
+	if cg, ok := c.commentMap[t.Pos()]; ok && cg != nil {
+		mem.Comment = strings.TrimSpace(cg.Text())
+		mem.Directives = c.FromCommentGroup(cg, mem)
+	}
 
 	c.typeMap[t] = mem
 	c.irPkg.Types = append(c.irPkg.Types, mem)
@@ -299,6 +309,8 @@ func (c *converter) PrepareType(t *ssa.Type) {
 			}
 		}
 	}
+
+	// TODO: Prepare fields
 }
 
 func (c *converter) FillMember(m ssa.Member) {
