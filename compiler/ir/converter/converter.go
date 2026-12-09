@@ -503,14 +503,14 @@ func (c *converter) FromReturn(in *ssa.Return) ir.Stmt {
 }
 
 func (c *converter) FromIf(i *ssa.If) ir.Stmt {
-	succs := c.curBlock.Follow
-	if len(succs) != 2 {
+	follow := c.curBlock.Follow
+	if len(follow) != 2 {
 		panic(faults.New(`Unexpected number of successors in ssa.If`).
 			With(`package`, c.SsaPkg.Pkg.Path()).
 			With(`instruction`, i.String()).
 			With(`pos`, c.pos(i.Pos())).
 			With(`instr index`, c.curInstr).
-			With(`count`, succs))
+			With(`count`, follow))
 	}
 
 	return &ir.IfStmt{
@@ -519,32 +519,32 @@ func (c *converter) FromIf(i *ssa.If) ir.Stmt {
 		Body: []ir.Stmt{
 			&ir.GotoBlockStmt{
 				SrcPos: i.Pos(),
-				Block:  &ir.BlockRef{Block: succs[0]},
+				Block:  &ir.BlockRef{Block: follow[0]},
 			},
 		},
 		Else: []ir.Stmt{
 			&ir.GotoBlockStmt{
 				SrcPos: i.Pos(),
-				Block:  &ir.BlockRef{Block: succs[1]},
+				Block:  &ir.BlockRef{Block: follow[1]},
 			},
 		},
 	}
 }
 
 func (c *converter) FromJump(j *ssa.Jump) ir.Stmt {
-	succs := c.curBlock.Follow
-	if len(succs) != 1 {
+	follow := c.curBlock.Follow
+	if len(follow) != 1 {
 		panic(faults.New(`Unexpected number of successors in ssa.Jump`).
 			With(`package`, c.SsaPkg.Pkg.Path()).
 			With(`instruction`, j.String()).
 			With(`pos`, c.pos(j.Pos())).
 			With(`instr index`, c.curInstr).
-			With(`count`, succs))
+			With(`count`, follow))
 	}
 
 	return &ir.GotoBlockStmt{
 		SrcPos: j.Pos(),
-		Block:  &ir.BlockRef{Block: succs[0]},
+		Block:  &ir.BlockRef{Block: follow[0]},
 	}
 }
 
@@ -588,8 +588,8 @@ func (c *converter) FromSend(s *ssa.Send) ir.Stmt {
 }
 
 func (c *converter) FromPanic(p *ssa.Panic) ir.Stmt {
-	// TODO: Determine if the IR needs a dedicated panic statement.
-	return c.builtinCall(`panic`, p.Pos(), nil, c.FromOperand(p.X))
+	// TODO: IR needs a dedicated panic statement to return to schedular.
+	return ir.NewBuiltinCall(`panic`, p.Pos(), nil, c.FromOperand(p.X))
 }
 
 func (c *converter) FromRunDefers(rd *ssa.RunDefers) ir.Stmt {
@@ -768,18 +768,6 @@ func (c *converter) fromCallCommon(cc *ssa.CallCommon, pos token.Pos, resultType
 	}
 }
 
-func (c *converter) builtinCall(name string, pos token.Pos, resultType types.Type, args ...ir.Expr) *ir.CallExpr {
-	return &ir.CallExpr{
-		LeftParenPos: pos,
-		Fun: &ir.BuiltinRef{
-			RefPos:  pos,
-			Builtin: types.Universe.Lookup(name).(*types.Builtin),
-		},
-		Args:       args,
-		ResultType: resultType,
-	}
-}
-
 func (c *converter) typeConversion(pos token.Pos, t types.Type, x ir.Expr) ir.Expr {
 	// TODO: Determine if the IR needs a dedicated conversion expression.
 	return &ir.CallExpr{
@@ -884,18 +872,18 @@ func (c *converter) FromMakeMap(mm *ssa.MakeMap) ir.Expr {
 	if mm.Reserve != nil {
 		args = append(args, c.FromOperand(mm.Reserve))
 	}
-	return c.builtinCall(`make`, mm.Pos(), mm.Type(), args...)
+	return ir.NewBuiltinCall(`make`, mm.Pos(), mm.Type(), args...)
 }
 
 func (c *converter) FromMakeSlice(ms *ssa.MakeSlice) ir.Expr {
-	return c.builtinCall(`make`, ms.Pos(), ms.Type(),
+	return ir.NewBuiltinCall(`make`, ms.Pos(), ms.Type(),
 		&ir.TypeExpr{TypePos: ms.Pos(), TypeRef: ms.Type()},
 		c.FromOperand(ms.Len),
 		c.FromOperand(ms.Cap))
 }
 
 func (c *converter) FromMakeChan(mc *ssa.MakeChan) ir.Expr {
-	return c.builtinCall(`make`, mc.Pos(), mc.Type(),
+	return ir.NewBuiltinCall(`make`, mc.Pos(), mc.Type(),
 		&ir.TypeExpr{TypePos: mc.Pos(), TypeRef: mc.Type()},
 		c.FromOperand(mc.Size))
 }

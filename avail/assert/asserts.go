@@ -163,11 +163,28 @@ func Nil[T any, P ~*T](p P) {
 	}
 }
 
+// Nil asserts that the interface `a` is nil, otherwise panics.
+func NilI(p any) {
+	if Enabled() && p != nil {
+		panic(faults.New(`failed must be nil check`, ErrAssert).
+			WithTypeOf(`type`, p).
+			With(`value`, p))
+	}
+}
+
 // NotNil asserts that the pointer `a` is not nil, otherwise panics.
 func NotNil[T any, P ~*T](p P) {
 	if Enabled() && p == nil {
 		panic(faults.New(`failed not nil check`, ErrAssert).
 			WithTypeFor[P](`type`))
+	}
+}
+
+// NotNilI asserts that interface `a` is not nil, otherwise panics.
+func NotNilI(p any) {
+	if Enabled() && p == nil {
+		panic(faults.New(`failed not nil check`, ErrAssert).
+			WithTypeOf(`type`, p))
 	}
 }
 
