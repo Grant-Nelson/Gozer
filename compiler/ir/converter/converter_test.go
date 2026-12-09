@@ -335,7 +335,13 @@ func TestConverter_SimpleStructAndMethod(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Types:`,
+		`    type $.Person struct{Name string; Age int}`,
+		`      func (*$.Person).String () string {`,
+		`        block 0 (p *$.Person)<entry> {`,
+		`          return p.Name`, // TODO: fix
+		`        }`,
+		`      }`,
 		`}`,
 	))
 }
@@ -360,6 +366,14 @@ func TestConverter_Globals(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
+		`  Consts:`,
+		`    # start is the initial value`,
+		`    const $.start untyped int = 0`,
+		`    # step is the stride of the value`,
+		`    const $.step untyped int = 1`,
+		`  Vars:`,
+		`    # current is the current value`, // TODO: Fix
+		`    def var $.current int`,
 		// TODO: Finish
 		`}`,
 	))
@@ -448,7 +462,12 @@ func TestConverter_Params(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo (a int, b int) bool {`,
+		`      block 0 (a int, b int)<entry> {`,
+		`        return !(((ref var a int) * ((ref var b int) + 1)) > 10)`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }
@@ -498,7 +517,15 @@ func TestConverter_MapIndex(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.has (m map[string]int, k string) bool {`,
+		`      block 0 (m map[string]int, k string)<entry> {`,
+		`        def var t0 (int, bool) = (ref var m map[string]int)[ref var k string]`,
+		`        def var t1 int = (ref var t0 (int, bool))[0]`,  // TODO: REMOVE
+		`        def var t2 bool = (ref var t0 (int, bool))[1]`, // TODO: Merge into return
+		`        return ref var t2 bool`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }
@@ -570,7 +597,15 @@ func TestConverter_GotoLabel(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo () {`,
+		`      block 0 ()<entry> {`,
+		// TODO: Remove unused empty def but not call with side effect.
+		`        builtin print(\"start\")`,
+		`        builtin print(\"done\")`,
+		`        return`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }

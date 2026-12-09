@@ -384,8 +384,8 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	defer c.clearFuncData()
 	c.curFunc = def.Func
 
-	//debug.Function(f)   // TODO: REMOVE
-	//debug.MemberTree(f) // TODO: REMOVE
+	// debug.Function(f)   // TODO: REMOVE
+	// debug.MemberTree(f) // TODO: REMOVE
 
 	// Setup parameters
 	params := make([]*ir.VarDef, len(f.Params))
@@ -622,9 +622,13 @@ func (c *converter) FromValueInstruction(v ssa.Value) ir.Stmt {
 	}
 	expr := c.FromValue(v)
 	if expr == nil {
-		return expr
+		return nil
 	}
+
+	// TODO: Don't define the var if it has an empty tuple type
+
 	varDef := c.localVar[v]
+	assert.NilI(varDef.Value)
 	varDef.Value = expr
 	return varDef
 }
@@ -983,6 +987,21 @@ func (c *converter) FromOperandSlice[T ssa.Value, S []T](vs S) []ir.Expr {
 }
 
 func (c *converter) embeddable(v ssa.Value) bool {
+	// TODO: Need to make sure that this doesn't change the order
+	// that instructions are run so that an assignment of a pointer
+	// made to the same location as one of the operands being delayed
+	// consumption doesn't cause the embedded instruction to output the
+	// wrong value.
+	// - It seems like we may need to check if the instructions
+	//   are consecutive in the same block or if the last instruction in
+	//   a block, then in the first instruction in the next block.
+	// - We could probably skip things like the instruction doesn't have to
+	//   be in the first phi if there are multiple.
+	// - It is also possible because of how SSA works, that we may
+	//   just have to check for something like a store or assignment
+	//   between the instruction and the embedding.
+	// Since embedding should be moved to optimization, this determination
+	// can be left until later.
 	if c.DisableEmbedding {
 		return false
 	}
@@ -990,22 +1009,22 @@ func (c *converter) embeddable(v ssa.Value) bool {
 		return false
 	}
 	switch x := v.(type) {
+	// Add more as needed
 	case *ssa.BinOp, *ssa.FieldAddr:
 		return true
 	case *ssa.UnOp:
 		return x.Op != token.ARROW && !x.CommaOk
-		// Add more as needed
 	}
 	return false
 }
 
 func (c *converter) obstructionInstr(in ssa.Instruction) bool {
 	switch x := in.(type) {
+	// Add more as needed
 	case *ssa.Call, *ssa.Send:
 		return true
 	case *ssa.UnOp:
 		return x.Op == token.ARROW && !x.CommaOk
-		// Add more as needed
 	}
 	return false
 }
