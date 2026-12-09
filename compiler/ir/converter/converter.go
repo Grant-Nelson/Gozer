@@ -3,6 +3,7 @@ package converter
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"maps"
@@ -18,6 +19,8 @@ import (
 	"github.com/Grant-Nelson/Gozer/avail/iterator"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
+	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/binaryOp"
+	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/unaryOp"
 )
 
 type Config struct {
@@ -462,6 +465,20 @@ func (c *converter) FromInstruction(in ssa.Instruction) ir.Stmt {
 		return c.FromIf(x)
 	case *ssa.Jump:
 		return c.FromJump(x)
+	case *ssa.Store:
+		return c.FromStore(x)
+	case *ssa.Go:
+		return c.FromGo(x)
+	case *ssa.Defer:
+		return c.FromDefer(x)
+	case *ssa.Send:
+		return c.FromSend(x)
+	case *ssa.Panic:
+		return c.FromPanic(x)
+	case *ssa.RunDefers:
+		return c.FromRunDefers(x)
+	case *ssa.MapUpdate:
+		return c.FromMapUpdate(x)
 	// TODO: Add more as needed
 	default:
 		panic(faults.New(`Unexpected instruction type`).
@@ -531,6 +548,74 @@ func (c *converter) FromJump(j *ssa.Jump) ir.Stmt {
 	}
 }
 
+func (c *converter) FromStore(s *ssa.Store) ir.Stmt {
+	// TODO: Simplify `*&x = v` to `x = v` when Addr is an embedded address.
+	return &ir.BinaryExpr{
+		X: &ir.UnaryExpr{
+			OpPos:      s.Pos(),
+			Op:         unaryOp.Dereference,
+			X:          c.FromOperand(s.Addr),
+			ResultType: s.Val.Type(),
+		},
+		OpPos:      s.Pos(),
+		Op:         binaryOp.Assign,
+		Y:          c.FromOperand(s.Val),
+		ResultType: s.Val.Type(),
+	}
+}
+
+func (c *converter) FromGo(g *ssa.Go) ir.Stmt {
+	return &ir.GoStmt{
+		GoPos: g.Pos(),
+		Call:  c.fromCallCommon(&g.Call, g.Pos(), nil),
+	}
+}
+
+func (c *converter) FromDefer(d *ssa.Defer) ir.Stmt {
+	// TODO: Handle d.DeferStack used by range-over-func.
+	return &ir.DeferStmt{
+		Defer: d.Pos(),
+		Call:  c.fromCallCommon(&d.Call, d.Pos(), nil),
+	}
+}
+
+func (c *converter) FromSend(s *ssa.Send) ir.Stmt {
+	return &ir.SendStmt{
+		ArrowPos: s.Pos(),
+		Chan:     c.FromOperand(s.Chan),
+		Value:    c.FromOperand(s.X),
+	}
+}
+
+func (c *converter) FromPanic(p *ssa.Panic) ir.Stmt {
+	// TODO: Determine if the IR needs a dedicated panic statement.
+	return c.builtinCall(`panic`, p.Pos(), nil, c.FromOperand(p.X))
+}
+
+func (c *converter) FromRunDefers(rd *ssa.RunDefers) ir.Stmt {
+	// TODO: IR needs a way to represent running deferred calls before returning.
+	return nil
+}
+
+func (c *converter) FromMapUpdate(mu *ssa.MapUpdate) ir.Stmt {
+	mapType := mu.Map.Type().Underlying().(*types.Map)
+	return &ir.BinaryExpr{
+		X: &ir.IndexExpr{
+			X:          c.FromOperand(mu.Map),
+			LeftPos:    mu.Pos(),
+			Index:      c.FromOperand(mu.Key),
+			ResultType: mapType.Elem(),
+		},
+		OpPos:      mu.Pos(),
+		Op:         binaryOp.Assign,
+		Y:          c.FromOperand(mu.Value),
+		ResultType: mapType.Elem(),
+	}
+}
+
+// TODO: Add conversion for ssa.Select here
+// TODO: Add conversion for ssa.DebugRef here
+
 func (c *converter) FromValueInstruction(v ssa.Value) ir.Stmt {
 	if c.embeddable(v) {
 		return nil
@@ -562,6 +647,32 @@ func (c *converter) FromValue(v ssa.Value) ir.Expr {
 		return c.FromFuncRef(x)
 	case *ssa.FieldAddr:
 		return c.FromFieldAddr(x)
+	case *ssa.Alloc:
+		return c.FromAlloc(x)
+	case *ssa.IndexAddr:
+		return c.FromIndexAddr(x)
+	case *ssa.Index:
+		return c.FromIndex(x)
+	case *ssa.Lookup:
+		return c.FromLookup(x)
+	case *ssa.Extract:
+		return c.FromExtract(x)
+	case *ssa.MakeMap:
+		return c.FromMakeMap(x)
+	case *ssa.MakeSlice:
+		return c.FromMakeSlice(x)
+	case *ssa.MakeChan:
+		return c.FromMakeChan(x)
+	case *ssa.MakeInterface:
+		return c.FromMakeInterface(x)
+	case *ssa.ChangeType:
+		return c.FromChangeType(x)
+	case *ssa.Convert:
+		return c.FromConvert(x)
+	case *ssa.Slice:
+		return c.FromSlice(x)
+	case *ssa.TypeAssert:
+		return c.FromTypeAssert(x)
 	// Add more as needed
 	default:
 		panic(faults.New(`Unexpected value type`).
@@ -629,17 +740,53 @@ func (c *converter) FromPhi(phi *ssa.Phi) ir.Expr {
 }
 
 func (c *converter) FromCall(call *ssa.Call) ir.Expr {
-	args := c.FromOperandSlice(call.Call.Args)
-
 	// TODO: Finish and set Follow
+	return c.fromCallCommon(&call.Call, call.Pos(), call.Type())
+}
+
+func (c *converter) fromCallCommon(cc *ssa.CallCommon, pos token.Pos, resultType types.Type) *ir.CallExpr {
+	var fun ir.Expr
+	if cc.IsInvoke() {
+		// TODO: Determine how interface method invocations should be represented.
+		fun = &ir.SelectorExpr{
+			X:       c.FromOperand(cc.Value),
+			Sel:     cc.Method.Name(),
+			SelPos:  pos,
+			SelType: cc.Method.Type(),
+		}
+	} else {
+		fun = c.FromOperand(cc.Value)
+	}
 
 	return &ir.CallExpr{
-		LeftParenPos: call.Pos(),
-		Fun:          c.FromOperand(call.Call.Value),
-		Args:         args,
-		ResultType:   call.Type(),
+		LeftParenPos: pos,
+		Fun:          fun,
+		Args:         c.FromOperandSlice(cc.Args),
+		ResultType:   resultType,
 		// Expanded bool
 		// Follow *BlockRef
+	}
+}
+
+func (c *converter) builtinCall(name string, pos token.Pos, resultType types.Type, args ...ir.Expr) *ir.CallExpr {
+	return &ir.CallExpr{
+		LeftParenPos: pos,
+		Fun: &ir.BuiltinRef{
+			RefPos:  pos,
+			Builtin: types.Universe.Lookup(name).(*types.Builtin),
+		},
+		Args:       args,
+		ResultType: resultType,
+	}
+}
+
+func (c *converter) typeConversion(pos token.Pos, t types.Type, x ir.Expr) ir.Expr {
+	// TODO: Determine if the IR needs a dedicated conversion expression.
+	return &ir.CallExpr{
+		LeftParenPos: pos,
+		Fun:          &ir.TypeExpr{TypePos: pos, TypeRef: t},
+		Args:         []ir.Expr{x},
+		ResultType:   t,
 	}
 }
 
@@ -666,6 +813,138 @@ func (c *converter) FromFieldAddr(fa *ssa.FieldAddr) ir.Expr {
 
 	return nil
 }
+
+// TODO: Add conversion for ssa.Field here
+
+func (c *converter) FromAlloc(a *ssa.Alloc) ir.Expr {
+	// TODO: Determine if a.Heap needs to be tracked, and handle a.Comment
+	//       allocations like (varargs) and (slicelit) better.
+	elem := a.Type().Underlying().(*types.Pointer).Elem()
+	return &ir.UnaryExpr{
+		OpPos: a.Pos(),
+		Op:    unaryOp.Reference,
+		X: &ir.TypeLit{
+			TypePos: a.Pos(),
+			TypeRef: elem,
+		},
+		ResultType: a.Type(),
+	}
+}
+
+func (c *converter) FromIndexAddr(ia *ssa.IndexAddr) ir.Expr {
+	// TODO: X may be a pointer to an array that needs a dereference.
+	return &ir.UnaryExpr{
+		OpPos: ia.Pos(),
+		Op:    unaryOp.Reference,
+		X: &ir.IndexExpr{
+			X:          c.FromOperand(ia.X),
+			LeftPos:    ia.Pos(),
+			Index:      c.FromOperand(ia.Index),
+			ResultType: ia.Type().Underlying().(*types.Pointer).Elem(),
+		},
+		ResultType: ia.Type(),
+	}
+}
+
+func (c *converter) FromIndex(i *ssa.Index) ir.Expr {
+	return &ir.IndexExpr{
+		X:          c.FromOperand(i.X),
+		LeftPos:    i.Pos(),
+		Index:      c.FromOperand(i.Index),
+		ResultType: i.Type(),
+	}
+}
+
+func (c *converter) FromLookup(l *ssa.Lookup) ir.Expr {
+	// TODO: IR needs to handle l.CommaOk, the result type is a (value, ok) tuple.
+	return &ir.IndexExpr{
+		X:          c.FromOperand(l.X),
+		LeftPos:    l.Pos(),
+		Index:      c.FromOperand(l.Index),
+		ResultType: l.Type(),
+	}
+}
+
+func (c *converter) FromExtract(e *ssa.Extract) ir.Expr {
+	// TODO: IR needs a way to represent reading a value out of a tuple.
+	return &ir.IndexExpr{
+		X:       c.FromOperand(e.Tuple),
+		LeftPos: e.Pos(),
+		Index: &ir.BasicLit{
+			ValuePos:  e.Pos(),
+			ValueType: types.Typ[types.Int],
+			Value:     constant.MakeInt64(int64(e.Index)),
+		},
+		ResultType: e.Type(),
+	}
+}
+
+func (c *converter) FromMakeMap(mm *ssa.MakeMap) ir.Expr {
+	args := []ir.Expr{&ir.TypeExpr{TypePos: mm.Pos(), TypeRef: mm.Type()}}
+	if mm.Reserve != nil {
+		args = append(args, c.FromOperand(mm.Reserve))
+	}
+	return c.builtinCall(`make`, mm.Pos(), mm.Type(), args...)
+}
+
+func (c *converter) FromMakeSlice(ms *ssa.MakeSlice) ir.Expr {
+	return c.builtinCall(`make`, ms.Pos(), ms.Type(),
+		&ir.TypeExpr{TypePos: ms.Pos(), TypeRef: ms.Type()},
+		c.FromOperand(ms.Len),
+		c.FromOperand(ms.Cap))
+}
+
+func (c *converter) FromMakeChan(mc *ssa.MakeChan) ir.Expr {
+	return c.builtinCall(`make`, mc.Pos(), mc.Type(),
+		&ir.TypeExpr{TypePos: mc.Pos(), TypeRef: mc.Type()},
+		c.FromOperand(mc.Size))
+}
+
+// TODO: Add conversion for ssa.MakeClosure here
+
+func (c *converter) FromMakeInterface(mi *ssa.MakeInterface) ir.Expr {
+	return c.typeConversion(mi.Pos(), mi.Type(), c.FromOperand(mi.X))
+}
+
+func (c *converter) FromChangeType(ct *ssa.ChangeType) ir.Expr {
+	return c.typeConversion(ct.Pos(), ct.Type(), c.FromOperand(ct.X))
+}
+
+func (c *converter) FromConvert(cv *ssa.Convert) ir.Expr {
+	// TODO: Some conversions, e.g. string([]rune) or int to float, may need
+	//       special handling by the target language.
+	return c.typeConversion(cv.Pos(), cv.Type(), c.FromOperand(cv.X))
+}
+
+// TODO: Add conversion for ssa.ChangeInterface here
+// TODO: Add conversion for ssa.MultiConvert here
+// TODO: Add conversion for ssa.SliceToArrayPointer here
+
+func (c *converter) FromSlice(s *ssa.Slice) ir.Expr {
+	return &ir.SliceExpr{
+		X:          c.FromOperand(s.X),
+		LeftPos:    s.Pos(),
+		Low:        c.fromOptOperand(s.Low),
+		High:       c.fromOptOperand(s.High),
+		Max:        c.fromOptOperand(s.Max),
+		Slice3:     s.Max != nil,
+		ResultType: s.Type(),
+	}
+}
+
+func (c *converter) FromTypeAssert(ta *ssa.TypeAssert) ir.Expr {
+	// TODO: IR needs to handle ta.CommaOk, the result type is a (value, ok) tuple.
+	return &ir.TypeAssertExpr{
+		X:          c.FromOperand(ta.X),
+		LparenPos:  ta.Pos(),
+		AssertType: &ir.TypeExpr{TypePos: ta.Pos(), TypeRef: ta.AssertedType},
+		ResultType: ta.Type(),
+	}
+}
+
+// TODO: Add conversion for ssa.FreeVar here
+// TODO: Add conversion for ssa.Range here
+// TODO: Add conversion for ssa.Next here
 
 func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 	if c.embeddable(v) {
@@ -698,6 +977,13 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 		With(`block`, c.curBlock.Index).
 		With(`instr index`, c.curInstr).
 		WithTypeOf(`type`, v))
+}
+
+func (c *converter) fromOptOperand(v ssa.Value) ir.Expr {
+	if v == nil {
+		return nil
+	}
+	return c.FromOperand(v)
 }
 
 func (c *converter) FromOperandSlice[T ssa.Value, S []T](vs S) []ir.Expr {
