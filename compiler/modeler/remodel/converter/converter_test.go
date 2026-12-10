@@ -5,11 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Grant-Nelson/Gozer/avail/astTools"
 	"github.com/google/go-cmp/cmp"
 	"golang.org/x/tools/go/packages"
 	"golang.org/x/tools/go/ssa"
 	"golang.org/x/tools/go/ssa/ssautil"
+
+	"github.com/Grant-Nelson/Gozer/avail/astTools"
+	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
 func lines(lines ...string) string { return strings.Join(lines, "\n") }
@@ -28,16 +30,18 @@ func checkFile(t *testing.T, input, expected string) {
 	prog.Build()
 	sp := sps[0]
 
-	p, err := ConvertPackage(&Config{
-		AstPkg: ps,
-		SsaPkg: sp,
-	})
+	cr := New(nil)
+	pp := &project.Package{
+		Ast: ps,
+		Ssa: sp,
+	}
+	_, err = cr.Remodel(pp)
 	if err != nil {
 		t.Errorf(`Failed to convert package: %v`, err)
 		return
 	}
 
-	result := p.String()
+	result := pp.Ir.String()
 	result = strings.ReplaceAll(result, `command-line-arguments.`, `$.`)
 	exp := slices.Collect(strings.Lines(expected))
 	got := slices.Collect(strings.Lines(result))

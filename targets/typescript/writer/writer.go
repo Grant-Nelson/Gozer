@@ -14,22 +14,24 @@ type Config struct {
 	ErrGroup *faults.ErrGroup
 }
 
-type writerFactory struct {
-	errGroup *faults.ErrGroup
-}
-
-func New(cfg *Config) remodel.RemodelFactory {
-	return &writerFactory{
+func New(cfg *Config) remodel.Remodeler {
+	return &writeRemodeler{
 		errGroup: cfg.ErrGroup,
 	}
 }
 
-func (f *writerFactory) StartPackage(pkg *project.Package) (bool, remodel.Remodeler, error) {
-	w := &writer{
-		errGroup: f.errGroup,
+type writeRemodeler struct {
+	errGroup *faults.ErrGroup
+}
+
+var _ remodel.Remodeler = (*writeRemodeler)(nil)
+
+func (w *writeRemodeler) Remodel(pkg *project.Package) (bool, error) {
+	pw := &writer{
+		errGroup: w.errGroup,
 		pkg:      pkg,
 	}
-	return true, w, nil
+	return true, pw.writePackage()
 }
 
 type writer struct {
@@ -45,7 +47,7 @@ func (w *writer) getModuleFilePath(pkgPath string) string {
 	return filepath.Join(pkgPath, `temp.ts`)
 }
 
-func (w *writer) Remodel() (con bool, err error) {
+func (w *writer) writePackage() (err error) {
 	defer w.errGroup.Recover(&err)
 
 	modulePath := w.getModuleFilePath(w.pkg.PkgPath())
@@ -58,15 +60,9 @@ func (w *writer) Remodel() (con bool, err error) {
 	w.writeVars()
 	w.writeFuncs()
 
-	return true, w.errGroup.FullOrNil()
-}
-
-func (w *writer) PackageDone() (con bool, err error) {
-	defer w.errGroup.Recover(&err)
-
 	// TODO: Implement saving module file
 
-	return true, nil
+	return w.errGroup.FullOrNil()
 }
 
 func (w *writer) writePackageComment() {
@@ -136,7 +132,6 @@ func (w *writer) writeVar(vr *ir.VarDef) {
 
 func (w *writer) writeExpr(expr ir.Expr) {
 	switch expr := expr.(type) {
-
 	// TODO: Implement
 
 	default:

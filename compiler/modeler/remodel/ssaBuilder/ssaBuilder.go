@@ -12,30 +12,20 @@ type Config struct {
 }
 
 func New(cfg *Config) *SsaBuilder {
+	if cfg == nil {
+		cfg = &Config{}
+	}
 	return &SsaBuilder{errGroup: cfg.ErrGroup}
 }
 
-var _ remodel.RemodelFactory = (*SsaBuilder)(nil)
-var _ remodel.Remodeler = (*ssaRemodel)(nil)
+var _ remodel.Remodeler = (*SsaBuilder)(nil)
 
 type SsaBuilder struct {
 	errGroup *faults.ErrGroup
 }
 
-func (sb *SsaBuilder) StartPackage(pkg *project.Package) (bool, remodel.Remodeler, error) {
-	sr := &ssaRemodel{
-		errGroup: sb.errGroup,
-		pkg:      pkg,
-	}
-	return true, sr, nil
-}
-
-type ssaRemodel struct {
-	errGroup *faults.ErrGroup
-	pkg      *project.Package
-}
-
-func (sr *ssaRemodel) Remodel() (bool, error) {
-	sr.pkg.Ssa.Build()
-	return true, nil
+func (sb *SsaBuilder) Remodel(pkg *project.Package) (con bool, err error) {
+	defer sb.errGroup.Recover(&err)
+	pkg.Ssa.Build()
+	return true, sb.errGroup.FullOrNil()
 }
