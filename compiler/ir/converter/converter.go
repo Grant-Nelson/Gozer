@@ -222,16 +222,16 @@ func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
 		return def
 	}
 
-	if len(f.Synthetic) > 0 {
-		// TODO: Determine if any of the synthetic funcs/methods needs to be kept,
-		//       for example, check if test main is synthesized and can be used.
-		//       Note that synthetic methods have a nil Object.
-		c.Logger.Printf("Skipping Synthetic Function: %s\n", f.Synthetic)
-		return nil
+	var obj *types.Func
+	if f.Object() != nil {
+		obj = c.GetObject[*types.Func](f)
+	} else {
+		// Create synthetic function object
+		obj = types.NewFunc(f.Pos(), f.Package().Pkg, f.Name(), f.Signature)
 	}
 
 	def := &ir.FuncDef{
-		FuncObj: c.GetObject[*types.Func](f),
+		FuncObj: obj,
 		Func: &ir.Func{
 			FuncPos:   f.Pos(),
 			Signature: f.Signature,
@@ -261,17 +261,23 @@ func (c *converter) PrepareFunction(f *ssa.Function) {
 }
 
 func (c *converter) PrepareGlobal(g *ssa.Global) {
-	if g.Object() == nil {
-		// TODO: Determine if any of the synthetic methods needs to be kept,
-		//       for example, check if test main is synthesized and can be used.
-		//       Note that synthetic methods have a nil Object.
-		fmt.Printf("Skipping Synthetic Global: %s (%s)\n", g.Name(), c.pos(g.Pos()))
-		return
+	var obj *types.Var
+	if g.Object() != nil {
+		obj = c.GetObject[*types.Var](g)
+	} else {
+		// Create synthetic global object
+		obj = types.NewVar(g.Pos(), g.Package().Pkg, g.Name(), g.Type())
 	}
 
 	mem := &ir.VarDef{
-		VarObj: c.GetObject[*types.Var](g),
+		VarObj: obj,
 	}
+
+	if cg, ok := c.commentMap[g.Pos()]; ok && cg != nil {
+		mem.Comment = strings.TrimSpace(cg.Text())
+		mem.Directives = c.FromCommentGroup(cg, mem)
+	}
+
 	c.globalMap[g] = mem
 	c.irPkg.Vars = append(c.irPkg.Vars, mem)
 }
@@ -341,7 +347,7 @@ func (c *converter) FillGlobal(g *ssa.Global) {
 		return // Member is skipped
 	}
 
-	// debug.MemberTree(g) // TODO: REMOVE
+	//debug.MemberTree(g) // TODO: REMOVE
 
 	// TODO: Implement
 	fmt.Printf("VarDef: %v\n", g)
@@ -417,6 +423,14 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	for _, blk := range f.Blocks {
 		for _, in := range blk.Instrs {
 			if v, ok := in.(ssa.Value); ok && !c.embeddable(v) {
+
+				if tp, ok := v.Type().(*types.Tuple); ok && tp.Len() <= 0 {
+					continue
+				}
+				if refs := v.Referrers(); refs == nil || len(*refs) <= 0 {
+					continue
+				}
+
 				// c.AstPkg.TypesInfo
 				// TODO: Determine if the objects can be gotten from the types.Info instead.
 				varObj := types.NewVar(v.Pos(), c.SsaPkg.Pkg, v.Name(), v.Type())
@@ -623,6 +637,10 @@ func (c *converter) FromValueInstruction(v ssa.Value) ir.Stmt {
 	expr := c.FromValue(v)
 	if expr == nil {
 		return nil
+	}
+
+	if tp, ok := expr.Type().(*types.Tuple); ok && tp.Len() <= 0 {
+		return expr
 	}
 
 	// TODO: Don't define the var if it has an empty tuple type
@@ -1026,5 +1044,13 @@ func (c *converter) obstructionInstr(in ssa.Instruction) bool {
 	case *ssa.UnOp:
 		return x.Op == token.ARROW && !x.CommaOk
 	}
+	return false
+}
+
+func (c *converter) potentialSideeffect(in ssa.Instruction) bool {
+	// TODO: Implement, include calls, assignments that can fail,
+	// slice access or map reads, divide by zero, type casting, and anything
+	// that could have a sideeffect including panicking.
+
 	return false
 }

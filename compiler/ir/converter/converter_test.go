@@ -372,8 +372,9 @@ func TestConverter_Globals(t *testing.T) {
 		`    # step is the stride of the value`,
 		`    const $.step untyped int = 1`,
 		`  Vars:`,
-		`    # current is the current value`, // TODO: Fix
+		`    # current is the current value`,
 		`    def var $.current int`,
+		`    # update adds step to current`,
 		// TODO: Finish
 		`}`,
 	))
@@ -411,7 +412,13 @@ func TestConverter_BuildInFunc(t *testing.T) {
 	), lines(
 		`package{`,
 		`  Name: t`,
-		// TODO: Finish
+		`  Funcs:`,
+		`    func $.foo () {`,
+		`      block 0 ()<entry> {`,
+		`        (builtin println)("Hello World")`,
+		`        return`,
+		`      }`,
+		`    }`,
 		`}`,
 	))
 }

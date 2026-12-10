@@ -43,7 +43,7 @@ func (n *CallExpr) String() string {
 	if n.Expanded {
 		ellipsis = `...`
 	}
-	return toString(n.Fun) + `(` + csvString(n.Args) + ellipsis + `)`
+	return paren(n.Fun) + `(` + csvString(n.Args) + ellipsis + `)`
 }
 
 func (n *CallExpr) ChildCount() int { return 2 + len(n.Args) }
