@@ -1047,10 +1047,18 @@ func (c *converter) obstructionInstr(in ssa.Instruction) bool {
 	return false
 }
 
+// potentialSideeffect determines
 func (c *converter) potentialSideeffect(in ssa.Instruction) bool {
 	// TODO: Implement, include calls, assignments that can fail,
 	// slice access or map reads, divide by zero, type casting, and anything
 	// that could have a sideeffect including panicking.
 
+	switch x := in.(type) {
+	// Add more as needed
+	case *ssa.Call:
+		return true
+	case *ssa.BinOp:
+		return x.Op == token.QUO
+	}
 	return false
 }
