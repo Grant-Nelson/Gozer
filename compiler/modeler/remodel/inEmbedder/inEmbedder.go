@@ -44,6 +44,9 @@ func (c *InstructionEmbedder) Remodel(pkg *project.Package) (con bool, err error
 type inEmb struct{}
 
 func (c *inEmb) embeddable(v ssa.Value) bool {
+	if v == nil {
+		return false
+	}
 	// TODO: Need to make sure that this doesn't change the order
 	// that instructions are run so that an assignment of a pointer
 	// made to the same location as one of the operands being delayed
@@ -73,6 +76,9 @@ func (c *inEmb) embeddable(v ssa.Value) bool {
 }
 
 func (c *inEmb) potentialSideeffect(in ssa.Instruction) bool {
+	if in == nil {
+		return false
+	}
 	// TODO: Implement, include calls, assignments that can fail,
 	// slice access or map reads, divide by zero, type casting, and anything
 	// that could have a sideeffect including panicking.

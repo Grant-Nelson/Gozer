@@ -1,4 +1,4 @@
-package converter
+package remodel_test
 
 import (
 	"slices"
@@ -11,51 +11,77 @@ import (
 	"golang.org/x/tools/go/ssa/ssautil"
 
 	"github.com/Grant-Nelson/Gozer/avail/astTools"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel/converter"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel/inEmbedder"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
 func lines(lines ...string) string { return strings.Join(lines, "\n") }
 
-func checkFile(t *testing.T, input, expected string) {
-	t.Helper()
+type ssaToIrChecker struct {
+	t   *testing.T
+	pkg *project.Package
 
-	ps, err := astTools.ParsePackage(map[string]string{`t.go`: input}, nil)
+	disableEmbedding bool
+}
+
+func checkFile(t *testing.T, input ...string) *ssaToIrChecker {
+	return checkFiles(t, map[string]string{`t.go`: lines(input...)}, nil)
+}
+
+func checkFiles(t *testing.T, inputFiles map[string]string, extraFiles map[string]string) *ssaToIrChecker {
+	t.Helper()
+	ps, err := astTools.ParsePackage(inputFiles, extraFiles)
 	if err != nil {
-		t.Errorf(`Failed to parse package: %v`, err)
-		return
+		t.Fatalf(`Failed to parse package: %v`, err)
 	}
 
 	mode := ssa.SanityCheckFunctions
 	prog, sps := ssautil.Packages([]*packages.Package{ps}, mode)
 	prog.Build()
-	sp := sps[0]
-
-	cr := New(nil)
-	pp := &project.Package{
-		Ast: ps,
-		Ssa: sp,
+	return &ssaToIrChecker{
+		t: t,
+		pkg: &project.Package{
+			Ast: ps,
+			Ssa: sps[0],
+		},
 	}
-	_, err = cr.Remodel(pp)
+}
+
+func (c *ssaToIrChecker) remodel() *ssaToIrChecker {
+	c.t.Helper()
+	g := remodel.Group{
+		converter.New(nil),
+	}
+	if !c.disableEmbedding {
+		g = append(g, inEmbedder.New(nil))
+	}
+	// TODO: Add more remodelers here
+	_, err := g.Remodel(c.pkg)
 	if err != nil {
-		t.Errorf(`Failed to convert package: %v`, err)
-		return
+		c.t.Fatalf(`Failed to convert package: %v`, err)
 	}
+	return c
+}
 
-	result := pp.Ir.String()
+func (c *ssaToIrChecker) irCheck(expected ...string) {
+	c.t.Helper()
+	result := c.pkg.Ir.String()
 	result = strings.ReplaceAll(result, `command-line-arguments.`, `$.`)
-	exp := slices.Collect(strings.Lines(expected))
+	exp := slices.Collect(strings.Lines(lines(expected...)))
 	got := slices.Collect(strings.Lines(result))
 	if diff := cmp.Diff(exp, got); len(diff) > 0 {
-		t.Errorf("Unexpected results:\n%s", diff)
+		c.t.Errorf("Unexpected results:\n%s", diff)
 	}
 }
 
 func TestConverter_EmptyFunc(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo() {}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -65,11 +91,11 @@ func TestConverter_EmptyFunc(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_CondFunc(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(cond bool, a, b int) int {`,
@@ -79,7 +105,7 @@ func TestConverter_CondFunc(t *testing.T) {
 		`	}`,
 		`	return x + 1`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -100,17 +126,17 @@ func TestConverter_CondFunc(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_SimpleFunc(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(a, b int) int {`,
 		`	return a + b`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -120,17 +146,17 @@ func TestConverter_SimpleFunc(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_MathFunc(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(x, y float64) float64 {`,
 		`	return x*x + y*y`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -140,18 +166,18 @@ func TestConverter_MathFunc(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_FuncConstant(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(a int) int {`,
 		`	const b = 10`,
 		`	return a + b`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -161,11 +187,11 @@ func TestConverter_FuncConstant(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_OpFunc(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func scale(a, b int) int {`,
@@ -176,7 +202,7 @@ func TestConverter_OpFunc(t *testing.T) {
 		`	x := 3*scale(a, 2) + b`,
 		`	return x`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -192,11 +218,11 @@ func TestConverter_OpFunc(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_ForLoop(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(a, b int) int {`,
@@ -206,7 +232,7 @@ func TestConverter_ForLoop(t *testing.T) {
 		`	}`,
 		`	return sum`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -231,11 +257,11 @@ func TestConverter_ForLoop(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_ForRange(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(a, b int) int {`,
@@ -246,7 +272,7 @@ func TestConverter_ForRange(t *testing.T) {
 		`	}`,
 		`	return sum`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -275,11 +301,11 @@ func TestConverter_ForRange(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_IfElse(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(a, b int) int {`,
@@ -291,7 +317,7 @@ func TestConverter_IfElse(t *testing.T) {
 		`		return a + b`,
 		`	}`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -321,11 +347,11 @@ func TestConverter_IfElse(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_SimpleStructAndMethod(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`type Person struct{`,
@@ -336,7 +362,7 @@ func TestConverter_SimpleStructAndMethod(t *testing.T) {
 		`func (p *Person) String() string {`,
 		`	return p.Name`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Types:`,
@@ -347,11 +373,11 @@ func TestConverter_SimpleStructAndMethod(t *testing.T) {
 		`        }`,
 		`      }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_Globals(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`// start is the initial value`,
@@ -367,7 +393,7 @@ func TestConverter_Globals(t *testing.T) {
 		`var update = func() {`,
 		`	current += step`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Consts:`,
@@ -381,18 +407,18 @@ func TestConverter_Globals(t *testing.T) {
 		`    # update adds step to current`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_AtomicFunc(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`// foo is an atomic function.`,
 		`//`,
 		`//gozer:atomic`,
 		`func foo() {}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -403,17 +429,17 @@ func TestConverter_AtomicFunc(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_BuildInFunc(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo() {`,
 		`  println("Hello World")`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -424,11 +450,11 @@ func TestConverter_BuildInFunc(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_FmtImport(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`import "fmt"`,
@@ -436,16 +462,16 @@ func TestConverter_FmtImport(t *testing.T) {
 		`func foo() {`,
 		`	fmt.Println("Hello World")`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_Ellipse(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(vs ...int) int {`,
@@ -455,22 +481,22 @@ func TestConverter_Ellipse(t *testing.T) {
 		`	}`,
 		`	return sum`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_Params(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(a, b int) bool {`,
 		`	return !(a*(b+1) > 10)`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -480,27 +506,27 @@ func TestConverter_Params(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_SliceLit(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo(a, b int) []int {`,
 		`	v := []int { a, a+1, b }`,
 		`   return append([]int{}, v...)`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_SliceIndex(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func last(v []int) int {`,
@@ -509,23 +535,23 @@ func TestConverter_SliceIndex(t *testing.T) {
 		`	}`,
 		`   return 0`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_MapIndex(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func has(m map[string]int, k string) bool {`,
 		`	_, ok := m[k]`,
 		`   return ok`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -538,11 +564,11 @@ func TestConverter_MapIndex(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_StringIndex(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func last(v string) byte {`,
@@ -551,16 +577,16 @@ func TestConverter_StringIndex(t *testing.T) {
 		`	}`,
 		`   return 0`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_GenericSliceIndex(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func last[V any, S ~[]V](s S) V {`,
@@ -570,32 +596,32 @@ func TestConverter_GenericSliceIndex(t *testing.T) {
 		`	var zero V`,
 		`   return zero`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_GenericMapIndex(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func has[K comparable, V any, M ~map[K]V](m M, k K) bool {`,
 		`	_, ok := m[k]`,
 		`   return ok`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_GotoLabel(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo() {`,
@@ -605,7 +631,7 @@ func TestConverter_GotoLabel(t *testing.T) {
 		`	End:`,
 		`   print("done")`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		`  Funcs:`,
@@ -618,11 +644,11 @@ func TestConverter_GotoLabel(t *testing.T) {
 		`      }`,
 		`    }`,
 		`}`,
-	))
+	)
 }
 
 func TestConverter_Branch(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo() {`,
@@ -635,16 +661,16 @@ func TestConverter_Branch(t *testing.T) {
 		`		break`,
 		`	}`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_LabelBranch(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo() {`,
@@ -657,16 +683,16 @@ func TestConverter_LabelBranch(t *testing.T) {
 		`		break Loop`,
 		`	}`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_SimpleCall(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo() {`,
@@ -676,16 +702,16 @@ func TestConverter_SimpleCall(t *testing.T) {
 		`func bar() {`,
 		`	println("Boop")`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_GoFunc(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo() {`,
@@ -695,16 +721,16 @@ func TestConverter_GoFunc(t *testing.T) {
 		`func bar() {`,
 		`	println("Boop")`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_GenericCall(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo() {`,
@@ -715,16 +741,16 @@ func TestConverter_GenericCall(t *testing.T) {
 		`func bar[T any](t T) {`,
 		`	print(">", t, "<\n")`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_MultiGenericCall(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`func foo() {`,
@@ -738,16 +764,16 @@ func TestConverter_MultiGenericCall(t *testing.T) {
 		`func bar[K comparable, V any, M ~map[K]V](t M) {`,
 		`	print(">", t, "<\n")`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_Struct(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`type Foo struct { name string }`,
@@ -761,16 +787,16 @@ func TestConverter_Struct(t *testing.T) {
 		`	f2 := &Foo{"Bob"}`,
 		`   println(f1 == f2)`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
 
 func TestConverter_RecursiveLocalFunc(t *testing.T) {
-	checkFile(t, lines(
+	checkFile(t,
 		`package t`,
 		``,
 		`import "errors"`,
@@ -794,10 +820,10 @@ func TestConverter_RecursiveLocalFunc(t *testing.T) {
 		``,
 		`	println(fn("buffalo", 5))`,
 		`}`,
-	), lines(
+	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
 		`}`,
-	))
+	)
 }
