@@ -12,6 +12,7 @@ import (
 
 	"github.com/Grant-Nelson/Gozer/avail/astTools"
 	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods/blockMerger"
 	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods/converter"
 	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods/inEmbedder"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
@@ -23,7 +24,8 @@ type ssaToIrChecker struct {
 	t   *testing.T
 	pkg *project.Package
 
-	disableEmbedding bool
+	disableEmbedding    bool
+	disableBlockMerging bool
 }
 
 func checkFile(t *testing.T, input ...string) *ssaToIrChecker {
@@ -57,6 +59,9 @@ func (c *ssaToIrChecker) remodel() *ssaToIrChecker {
 	if !c.disableEmbedding {
 		g = append(g, inEmbedder.New(nil))
 	}
+	if !c.disableBlockMerging {
+		g = append(g, blockMerger.New(nil))
+	}
 	// TODO: Add more remodelers here
 	_, err := g.Remodel(c.pkg)
 	if err != nil {
@@ -74,6 +79,45 @@ func (c *ssaToIrChecker) irCheck(expected ...string) {
 	if diff := cmp.Diff(exp, got); len(diff) > 0 {
 		c.t.Errorf("Unexpected results:\n%s", diff)
 	}
+}
+
+func TestConverter_EmptyFunc_NoBlockMerger(t *testing.T) {
+	c := checkFile(t,
+		`package t`,
+		``,
+		`func foo() {}`,
+	)
+	c.disableBlockMerging = true
+	c.remodel().irCheck(
+		`package{`,
+		`  Name: t`,
+		`  Vars:`,
+		`    def var init$guard *bool`, // TODO: Why is this `*bool`
+		`  Funcs:`,
+		`    func $.foo () {`,
+		`      block 0 ()<entry> {`,
+		`        return`,
+		`      }`,
+		`    }`,
+		`    func $.init () {`,
+		`      block 0 ()<entry> {`,
+		`        def var t0 bool = *(ref var init$guard *bool)`,
+		`        if (ref var t0 bool) {`,
+		`          goto(block 2)`,
+		`        } else {`,
+		`          goto(block 1)`,
+		`        }`,
+		`      }xx`,
+		`      block 1 ()<init.start> {`,
+		`        (*(ref var init$guard *bool)) = true`,
+		`        goto(block 2)`,
+		`      }`,
+		`      block 2 ()<init.done> {`,
+		`        return`,
+		`      }`,
+		`    }`,
+		`}`,
+	)
 }
 
 func TestConverter_EmptyFunc(t *testing.T) {

@@ -21,6 +21,7 @@ import (
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
 	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/binaryOp"
 	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/unaryOp"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods/converter/debug"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
@@ -382,7 +383,8 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	defer c.clearFuncData()
 	c.curFunc = def.Func
 
-	// debug.Function(f)   // TODO: REMOVE
+	debug.Package(f.Pkg)
+	debug.Function(f) // TODO: REMOVE
 	// debug.MemberTree(f) // TODO: REMOVE
 
 	// Setup parameters
@@ -458,7 +460,7 @@ func (c *converter) FillBlock(b *ir.Block, blk *ssa.BasicBlock) {
 	}
 	b.Hint = blk.Comment
 	b.Body = body
-	// b.Params []*Param // TODO
+	// b.Params []*Param // TODO: Determine params
 	c.curBlock = nil
 	c.curInstr = 0
 }
@@ -596,13 +598,16 @@ func (c *converter) FromSend(s *ssa.Send) ir.Stmt {
 }
 
 func (c *converter) FromPanic(p *ssa.Panic) ir.Stmt {
-	// TODO: IR needs a dedicated panic statement to return to schedular.
-	return ir.NewBuiltinCall(`panic`, p.Pos(), nil, c.FromOperand(p.X))
+	return &ir.PanicStmt{
+		PanicPos: p.Pos(),
+		Value:    c.FromOperand(p.X),
+	}
 }
 
 func (c *converter) FromRunDefers(rd *ssa.RunDefers) ir.Stmt {
 	// TODO: IR needs a way to represent running deferred calls before returning.
-	return nil
+	debug.Function(rd.Parent())
+	panic(faults.New(`Run Defers is not implemented`))
 }
 
 func (c *converter) FromMapUpdate(mu *ssa.MapUpdate) ir.Stmt {
@@ -953,6 +958,8 @@ func (c *converter) FromOperand(v ssa.Value) ir.Expr {
 		return c.FromConst(v)
 	case *ssa.Builtin:
 		return c.FromBuiltin(v)
+	case *ssa.Function:
+		return c.FromFuncRef(v)
 	}
 
 	if varDef, ok := c.localVar[v]; ok {
@@ -989,15 +996,4 @@ func (c *converter) FromOperandSlice[T ssa.Value, S []T](vs S) []ir.Expr {
 		es[i] = c.FromOperand(v)
 	}
 	return es
-}
-
-func (c *converter) obstructionInstr(in ssa.Instruction) bool {
-	switch x := in.(type) {
-	// Add more as needed
-	case *ssa.Call, *ssa.Send:
-		return true
-	case *ssa.UnOp:
-		return x.Op == token.ARROW && !x.CommaOk
-	}
-	return false
 }

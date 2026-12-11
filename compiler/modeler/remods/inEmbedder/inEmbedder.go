@@ -5,16 +5,29 @@ import (
 
 	"golang.org/x/tools/go/ssa"
 
+	"github.com/Grant-Nelson/Gozer/avail/faults"
+	"github.com/Grant-Nelson/Gozer/avail/logger"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
-type Config struct{}
+type Config struct {
+	// Logger is the optional logger to write logs out to.
+	// If nil, then no logs will be written.
+	Logger *logger.Logger
+
+	// ErrGroup is optional to collect multiple errors before
+	// failing, or nil to fail on the first error.
+	ErrGroup *faults.ErrGroup
+}
 
 func New(cfg *Config) *InstructionEmbedder {
 	if cfg == nil {
 		cfg = &Config{}
 	}
-	return &InstructionEmbedder{}
+	return &InstructionEmbedder{
+		logger:   cfg.Logger,
+		errGroup: cfg.ErrGroup,
+	}
 }
 
 // InstructionEmbedder embeds instructions into another instruction when
@@ -30,19 +43,32 @@ func New(cfg *Config) *InstructionEmbedder {
 // transpiling to a higher level language that does require register
 // assignment. It will not embed instructions like function calls to ensure
 // call ordering isn't changed.
-type InstructionEmbedder struct{}
+type InstructionEmbedder struct {
+	logger   *logger.Logger
+	errGroup *faults.ErrGroup
+}
 
 func (c *InstructionEmbedder) Remodel(pkg *project.Package) (con bool, err error) {
-	// TODO: Implement
+	defer c.errGroup.Recover(&err)
 
-	ie := &inEmb{} // TODO: Remove, just keeps inEmb from being "unused".
+	ie := &inEmb{
+		logger:   c.logger,
+		errGroup: c.errGroup,
+		pkg:      pkg,
+	}
+
+	// TODO: Remove, just keeps inEmb from being "unused".
 	ie.embeddable(nil)
 	ie.potentialSideeffect(nil)
 
-	return true, nil
+	return true, c.errGroup.FullOrNil()
 }
 
-type inEmb struct{}
+type inEmb struct {
+	logger   *logger.Logger
+	errGroup *faults.ErrGroup
+	pkg      *project.Package
+}
 
 func (c *inEmb) embeddable(v ssa.Value) bool {
 	if v == nil {

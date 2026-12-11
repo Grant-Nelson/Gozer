@@ -8,9 +8,11 @@ var _ Remodeler = Group{}
 
 func (group Group) Remodel(pkg *project.Package) (bool, error) {
 	for _, factory := range group {
-		con, err := factory.Remodel(pkg)
-		if err != nil || !con {
-			return false, err
+		if factory != nil {
+			con, err := factory.Remodel(pkg)
+			if err != nil || !con {
+				return false, err
+			}
 		}
 	}
 	return true, nil
