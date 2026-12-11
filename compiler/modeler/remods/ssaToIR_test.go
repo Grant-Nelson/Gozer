@@ -1,4 +1,4 @@
-package remodel_test
+package remods_test
 
 import (
 	"slices"
@@ -11,9 +11,9 @@ import (
 	"golang.org/x/tools/go/ssa/ssautil"
 
 	"github.com/Grant-Nelson/Gozer/avail/astTools"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel/converter"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel/inEmbedder"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods/converter"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods/inEmbedder"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
@@ -51,7 +51,7 @@ func checkFiles(t *testing.T, inputFiles map[string]string, extraFiles map[strin
 
 func (c *ssaToIrChecker) remodel() *ssaToIrChecker {
 	c.t.Helper()
-	g := remodel.Group{
+	g := remods.Group{
 		converter.New(nil),
 	}
 	if !c.disableEmbedding {

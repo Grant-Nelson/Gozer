@@ -1,4 +1,4 @@
-package remodel
+package remods
 
 import "github.com/Grant-Nelson/Gozer/compiler/project"
 

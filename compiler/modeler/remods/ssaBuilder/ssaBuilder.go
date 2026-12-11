@@ -2,7 +2,7 @@ package ssaBuilder
 
 import (
 	"github.com/Grant-Nelson/Gozer/avail/faults"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
@@ -18,7 +18,7 @@ func New(cfg *Config) *SsaBuilder {
 	return &SsaBuilder{errGroup: cfg.ErrGroup}
 }
 
-var _ remodel.Remodeler = (*SsaBuilder)(nil)
+var _ remods.Remodeler = (*SsaBuilder)(nil)
 
 type SsaBuilder struct {
 	errGroup *faults.ErrGroup

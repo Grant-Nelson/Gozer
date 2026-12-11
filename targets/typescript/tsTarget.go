@@ -10,8 +10,8 @@ import (
 	"github.com/Grant-Nelson/Gozer/compiler/loader/mods/ssaSetup"
 	"github.com/Grant-Nelson/Gozer/compiler/loader/mods/typeChecker"
 	"github.com/Grant-Nelson/Gozer/compiler/modeler"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel/ssaBuilder"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods/ssaBuilder"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 	"github.com/Grant-Nelson/Gozer/targets/target"
 	"github.com/Grant-Nelson/Gozer/targets/typescript/writer"
@@ -125,7 +125,7 @@ func (ts tsTarget) model(proj *project.Project, cfg *target.BuildConfig) (err er
 	defer cfg.ErrGroup.Recover(&err)
 	defer cfg.Logger.LogGroup("Modelling %s", ts.Language())()
 
-	remodelers := remodel.Group{
+	remodelers := remods.Group{
 		ssaBuilder.New(&ssaBuilder.Config{
 			ErrGroup: cfg.ErrGroup,
 		}),

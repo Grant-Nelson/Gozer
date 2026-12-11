@@ -5,7 +5,7 @@ import (
 
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 	"github.com/Grant-Nelson/Gozer/compiler/project/enums/buildState"
 )
@@ -22,7 +22,7 @@ type Config struct {
 
 	// Remodelers are the tools to apply to the transformations
 	// from the loaded package form into a form needed by the target.
-	Remodelers remodel.Group
+	Remodelers remods.Group
 
 	// Parallel indicates that the packages should be modelled
 	// in parallel when possible based on dependencies.
@@ -51,7 +51,7 @@ func Model(cfg *Config) error {
 type modeler struct {
 	logger     *logger.Logger
 	errGroup   *faults.ErrGroup
-	remodelers remodel.Group
+	remodelers remods.Group
 }
 
 func (m *modeler) remodelPackage(pkg *project.Package) (err error) {

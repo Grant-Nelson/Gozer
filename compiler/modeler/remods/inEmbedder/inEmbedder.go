@@ -3,8 +3,9 @@ package inEmbedder
 import (
 	"go/token"
 
-	"github.com/Grant-Nelson/Gozer/compiler/project"
 	"golang.org/x/tools/go/ssa"
+
+	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
 type Config struct{}

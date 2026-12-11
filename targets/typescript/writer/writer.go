@@ -6,7 +6,7 @@ import (
 	"github.com/Grant-Nelson/Gozer/avail/coder"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
@@ -14,7 +14,7 @@ type Config struct {
 	ErrGroup *faults.ErrGroup
 }
 
-func New(cfg *Config) remodel.Remodeler {
+func New(cfg *Config) remods.Remodeler {
 	return &writeRemodeler{
 		errGroup: cfg.ErrGroup,
 	}
@@ -24,7 +24,7 @@ type writeRemodeler struct {
 	errGroup *faults.ErrGroup
 }
 
-var _ remodel.Remodeler = (*writeRemodeler)(nil)
+var _ remods.Remodeler = (*writeRemodeler)(nil)
 
 func (w *writeRemodeler) Remodel(pkg *project.Package) (bool, error) {
 	pw := &writer{
