@@ -96,7 +96,7 @@ type converter struct {
 	commentMap    map[token.Pos]*ast.CommentGroup
 
 	// For a function
-	curFunc  *ir.Func
+	curFunc  *ir.FuncDef
 	localVar map[ssa.Value]*ir.VarDef
 
 	// For a block
@@ -224,11 +224,9 @@ func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
 	}
 
 	def := &ir.FuncDef{
-		FuncObj: obj,
-		Func: &ir.Func{
-			FuncPos:   f.Pos(),
-			Signature: f.Signature,
-		},
+		FuncObj:   obj,
+		FuncPos:   f.Pos(),
+		Signature: f.Signature,
 	}
 
 	var cg *ast.CommentGroup
@@ -241,6 +239,14 @@ func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
 	if cg != nil {
 		def.Comment = strings.TrimSpace(cg.Text())
 		def.Directives = c.FromCommentGroup(cg, def)
+	}
+
+	for _, anon := range f.AnonFuncs {
+		if _, ok := c.functionMap[anon]; !ok {
+			anonDef := c.createFuncDefForFunction(anon)
+			anonDef.Parent = def
+			def.AnonFuncs = append(def.AnonFuncs, anonDef)
+		}
 	}
 
 	c.functionMap[f] = def
@@ -259,7 +265,12 @@ func (c *converter) PrepareGlobal(g *ssa.Global) {
 		obj = c.GetObject[*types.Var](g)
 	} else {
 		// Create synthetic global object
-		obj = types.NewVar(g.Pos(), g.Package().Pkg, g.Name(), g.Type())
+		t := g.Type().Underlying()
+		// TODO: Handle that the globals are pointers so are used as pointers
+		if p, ok := t.(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		obj = types.NewVar(g.Pos(), g.Package().Pkg, g.Name(), t)
 	}
 
 	mem := &ir.VarDef{
@@ -317,12 +328,10 @@ func (c *converter) PrepareType(t *ssa.Type) {
 
 func (c *converter) FillMember(m ssa.Member) {
 	switch m := m.(type) {
+	case *ssa.Global, *ssa.NamedConst:
+		// Nothing left to do for these members.
 	case *ssa.Function:
 		c.FillFunction(m)
-	case *ssa.Global:
-		c.FillGlobal(m)
-	case *ssa.NamedConst:
-		c.FillNamedConst(m)
 	case *ssa.Type:
 		c.FillType(m)
 	default:
@@ -332,30 +341,6 @@ func (c *converter) FillMember(m ssa.Member) {
 			With(`pos`, c.pos(m.Pos())).
 			WithTypeOf(`type`, m))
 	}
-}
-
-func (c *converter) FillGlobal(g *ssa.Global) {
-	def, ok := c.globalMap[g]
-	if !ok || def == nil {
-		return // Member is skipped
-	}
-
-	// debug.MemberTree(g) // TODO: REMOVE
-
-	// TODO: Implement
-	fmt.Printf("VarDef: %v\n", g)
-}
-
-func (c *converter) FillNamedConst(nc *ssa.NamedConst) {
-	def, ok := c.namedConstMap[nc]
-	if !ok || def == nil {
-		return // Member is skipped
-	}
-
-	// debug.MemberTree(nc) // TODO: REMOVE
-
-	// TODO: Implement
-	fmt.Printf("ConstDef: %v\n", nc)
 }
 
 func (c *converter) FillType(t *ssa.Type) {
@@ -381,10 +366,9 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	}
 	c.clearFuncData()
 	defer c.clearFuncData()
-	c.curFunc = def.Func
+	c.curFunc = def
 
-	debug.Package(f.Pkg)
-	debug.Function(f) // TODO: REMOVE
+	//debug.Function(f) // TODO: REMOVE
 	// debug.MemberTree(f) // TODO: REMOVE
 
 	// Setup parameters
@@ -403,7 +387,7 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	for i := range f.Blocks {
 		blocks[i] = &ir.Block{Index: i}
 	}
-	def.Func.Blocks = blocks
+	def.Blocks = blocks
 
 	// Pre-populate some block information
 	blocks[0].Params = params
@@ -439,6 +423,10 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	// Populate the blocks
 	for i, blk := range f.Blocks {
 		c.FillBlock(blocks[i], blk)
+	}
+
+	for _, anon := range f.AnonFuncs {
+		c.FillFunction(anon)
 	}
 
 	// TODO: Set def.ReturnBlocks

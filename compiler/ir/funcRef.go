@@ -22,6 +22,8 @@ type FuncRef struct {
 	// This includes the type arguments for the reference. For example,
 	// if the declaration is `Foo[T any]`, this reference may be `Foo[ int ]`.
 	Instance types.Type
+
+	// TODO: Add FreeVars, Captures, Receivers
 }
 
 var (

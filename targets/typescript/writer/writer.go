@@ -150,7 +150,7 @@ func (w *writer) writeFuncs() {
 
 func (w *writer) writeFunc(fn *ir.FuncDef) {
 	// TODO: Implement
-	w.writeBlocks(fn.Func.Blocks)
+	w.writeBlocks(fn.Blocks)
 }
 
 func (w *writer) writeBlocks(blocks []*ir.Block) {

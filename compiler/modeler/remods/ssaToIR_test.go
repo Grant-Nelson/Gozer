@@ -92,7 +92,7 @@ func TestConverter_EmptyFunc_NoBlockMerger(t *testing.T) {
 		`package{`,
 		`  Name: t`,
 		`  Vars:`,
-		`    def var init$guard *bool`, // TODO: Why is this `*bool`
+		`    def var init$guard *bool`,
 		`  Funcs:`,
 		`    func $.foo () {`,
 		`      block 0 ()<entry> {`,
@@ -107,7 +107,7 @@ func TestConverter_EmptyFunc_NoBlockMerger(t *testing.T) {
 		`        } else {`,
 		`          goto(block 1)`,
 		`        }`,
-		`      }xx`,
+		`      }`,
 		`      block 1 ()<init.start> {`,
 		`        (*(ref var init$guard *bool)) = true`,
 		`        goto(block 2)`,
