@@ -171,7 +171,7 @@ func (fn *FuncDef) Children(yield func(Node) bool) {
 func (fn *FuncDef) Stub() bool { return len(fn.Blocks) <= 0 }
 
 // NewBlock creates a new empty block and adds it to this function.
-func (fn *FuncDef) NewBlock(hint string, body []Stmt, params []*VarDef) *Block {
+func (fn *FuncDef) NewBlock(hint string, body []Stmt, params []*LocalDef) *Block {
 	b := &Block{
 		Index:  len(fn.Blocks),
 		Hint:   hint,

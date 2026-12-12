@@ -35,8 +35,8 @@ type Package struct {
 	// Consts is the collection of const values for this package.
 	Consts []*ConstDef
 
-	// Vars is the collection of variables for this package.
-	Vars []*VarDef
+	// Vars is the collection of global variables for this package.
+	Vars []*GlobalDef
 
 	// Funcs is the collection of functions for this package.
 	Funcs []*FuncDef

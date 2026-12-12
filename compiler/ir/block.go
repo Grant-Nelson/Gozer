@@ -33,7 +33,7 @@ type Block struct {
 	//
 	// This will not contain any parameters needed for the closure
 	// including any receiver and any type dictionaries.
-	Params []*VarDef
+	Params []*LocalDef
 }
 
 var (

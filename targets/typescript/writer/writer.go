@@ -120,14 +120,13 @@ func (w *writer) writeVars() {
 	}
 }
 
-func (w *writer) writeVar(vr *ir.VarDef) {
+func (w *writer) writeVar(vr *ir.GlobalDef) {
 	w.c.WriteComment(vr.Comment)
 	if vr.VarObj.Exported() {
 		w.c.Write(`export `)
 	}
-	w.c.WriteLn(`var `, vr.VarObj.Name(), ` = `)
-	w.writeExpr(vr.Value)
-	w.c.WriteLn(`;`)
+	w.c.WriteLn(`var `, vr.VarObj.Name())
+	_ = w.writeExpr // TODO: REMOVE
 }
 
 func (w *writer) writeExpr(expr ir.Expr) {

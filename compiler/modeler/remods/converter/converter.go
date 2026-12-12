@@ -65,13 +65,13 @@ func (cr *ConvertRemodeler) Remodel(pkg *project.Package) (con bool, err error) 
 		AstPkg: pkg.Ast,
 		SsaPkg: pkg.Ssa,
 
-		globalMap:     map[ssa.Value]*ir.VarDef{},
+		globalMap:     map[ssa.Value]*ir.GlobalDef{},
 		namedConstMap: map[*ssa.NamedConst]*ir.ConstDef{},
 		typeMap:       map[*ssa.Type]*ir.TypeDef{},
 		functionMap:   map[ssa.Value]*ir.FuncDef{},
 		commentMap:    map[token.Pos]*ast.CommentGroup{},
 
-		localVar: map[ssa.Value]*ir.VarDef{},
+		localVar: map[ssa.Value]*ir.LocalDef{},
 	}
 	ir := c.FromPackage()
 
@@ -89,7 +89,7 @@ type converter struct {
 	SsaPkg *ssa.Package
 
 	irPkg         *ir.Package
-	globalMap     map[ssa.Value]*ir.VarDef
+	globalMap     map[ssa.Value]*ir.GlobalDef
 	namedConstMap map[*ssa.NamedConst]*ir.ConstDef
 	typeMap       map[*ssa.Type]*ir.TypeDef
 	functionMap   map[ssa.Value]*ir.FuncDef
@@ -97,7 +97,7 @@ type converter struct {
 
 	// For a function
 	curFunc  *ir.FuncDef
-	localVar map[ssa.Value]*ir.VarDef
+	localVar map[ssa.Value]*ir.LocalDef
 
 	// For a block
 	curBlock *ir.Block
@@ -266,14 +266,13 @@ func (c *converter) PrepareGlobal(g *ssa.Global) {
 	} else {
 		// Create synthetic global object
 		t := g.Type().Underlying()
-		// TODO: Handle that the globals are pointers so are used as pointers
 		if p, ok := t.(*types.Pointer); ok {
 			t = p.Elem()
 		}
 		obj = types.NewVar(g.Pos(), g.Package().Pkg, g.Name(), t)
 	}
 
-	mem := &ir.VarDef{
+	mem := &ir.GlobalDef{
 		VarObj: obj,
 	}
 
@@ -372,12 +371,12 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	// debug.MemberTree(f) // TODO: REMOVE
 
 	// Setup parameters
-	params := make([]*ir.VarDef, len(f.Params))
+	params := make([]*ir.LocalDef, len(f.Params))
 	for i, p := range f.Params {
 		// c.AstPkg.TypesInfo
 		// TODO: Determine if the objects can be gotten from the types.Info instead.
 		varObj := types.NewVar(p.Pos(), c.SsaPkg.Pkg, p.Name(), p.Type())
-		param := &ir.VarDef{VarObj: varObj}
+		param := &ir.LocalDef{VarObj: varObj}
 		params[i] = param
 		c.localVar[p] = param
 	}
@@ -411,10 +410,11 @@ func (c *converter) FillFunction(f *ssa.Function) {
 					continue
 				}
 
-				// c.AstPkg.TypesInfo
-				// TODO: Determine if the objects can be gotten from the types.Info instead.
 				varObj := types.NewVar(v.Pos(), c.SsaPkg.Pkg, v.Name(), v.Type())
-				instrVar := &ir.VarDef{VarObj: varObj}
+				instrVar := &ir.LocalDef{
+					VarObj:   varObj,
+					Readonly: true,
+				}
 				c.localVar[v] = instrVar
 			}
 		}

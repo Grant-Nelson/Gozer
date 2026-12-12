@@ -235,6 +235,28 @@ func False(a bool) {
 	}
 }
 
+// IsType asserts that `a` is the given type, otherwise panics.
+func IsType[T any](a any) {
+	if Enabled() {
+		if _, ok := a.(T); !ok {
+			panic(faults.New(`failed type check`, ErrAssert).
+				WithTypeOf(`type`, a).
+				WithTypeFor[T](`wanted`))
+		}
+	}
+}
+
+// NotType asserts that `a` is the given type, otherwise panics.
+func NotType[T any](a any) {
+	if Enabled() {
+		if _, ok := a.(T); ok {
+			panic(faults.New(`failed not type check`, ErrAssert).
+				WithTypeOf(`type`, a).
+				WithTypeFor[T](`unwanted`))
+		}
+	}
+}
+
 // EmptyStr asserts that `s` is an empty string, otherwise panics.
 func EmptyStr[T ~string](s T) {
 	if Enabled() {
