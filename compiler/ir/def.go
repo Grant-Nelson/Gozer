@@ -12,7 +12,4 @@ type Def interface {
 	Type() types.Type
 
 	Object() types.Object
-
-	// RefCount gets the number of references to this definition.
-	RefCount() int
 }

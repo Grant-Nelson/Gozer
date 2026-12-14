@@ -1,6 +1,7 @@
 package ssaBuilder
 
 import (
+	"github.com/Grant-Nelson/Gozer/avail/assert"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
@@ -26,6 +27,7 @@ type SsaBuilder struct {
 
 func (sb *SsaBuilder) Remodel(pkg *project.Package) (con bool, err error) {
 	defer sb.errGroup.Recover(&err)
+	assert.NotNil(pkg.Ssa)
 	pkg.Ssa.Build()
 	return true, sb.errGroup.FullOrNil()
 }

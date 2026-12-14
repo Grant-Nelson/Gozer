@@ -3,7 +3,6 @@ package ir
 import (
 	"go/token"
 	"go/types"
-	"slices"
 	"strings"
 
 	"github.com/Grant-Nelson/Gozer/avail/assert"
@@ -19,10 +18,6 @@ type GlobalDef struct {
 
 	// VarObj is the object for this variable.
 	VarObj *types.Var
-
-	// Refs are all the references to this variable.
-	// These are not walked as children of this reference.
-	Refs []*GlobalRef
 }
 
 var (
@@ -44,24 +39,13 @@ func (n *GlobalDef) Object() types.Object { return n.VarObj }
 func (n *GlobalDef) Name() string         { return n.VarObj.Name() }
 func (n *GlobalDef) Kind() types.VarKind  { return n.VarObj.Kind() }
 func (n *GlobalDef) Blank() bool          { return n.Name() == `_` }
-func (n *GlobalDef) RefCount() int        { return len(n.Refs) }
 
 func (n *GlobalDef) Ref(refPos token.Pos) *GlobalRef {
-	// TODO: Change all of these methods to sort then insert to be faster
-
-	// Do not assume the references are sorted.
-	i := slices.IndexFunc(n.Refs, posMatch[*GlobalRef](refPos))
-	if i >= 0 {
-		return n.Refs[i]
-	}
-	ref := &GlobalRef{
+	return &GlobalRef{
 		RefPos:  refPos,
 		Def:     n,
 		Pointer: true,
 	}
-	n.Refs = append(n.Refs, ref)
-	slices.SortFunc(n.Refs, cmpPos)
-	return ref
 }
 
 func (n *GlobalDef) String() string {

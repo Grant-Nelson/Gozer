@@ -3,7 +3,6 @@ package ir
 import (
 	"go/token"
 	"go/types"
-	"slices"
 )
 
 // ConstDef is the declaration/definition for a single constant.
@@ -16,10 +15,6 @@ type ConstDef struct {
 
 	// ConstObj is the object for this constant.
 	ConstObj *types.Const
-
-	// Refs are all the references to this constant.
-	// These are not walked as children of this reference.
-	Refs []*ConstRef
 }
 
 var (
@@ -37,21 +32,12 @@ func (*ConstDef) RefNode()  {}
 func (n *ConstDef) Pos() token.Pos       { return n.ConstObj.Pos() }
 func (n *ConstDef) Type() types.Type     { return n.ConstObj.Type() }
 func (n *ConstDef) Object() types.Object { return n.ConstObj }
-func (n *ConstDef) RefCount() int        { return len(n.Refs) }
 
 func (n *ConstDef) Ref(refPos token.Pos) *ConstRef {
-	// Do not assume the references are sorted.
-	i := slices.IndexFunc(n.Refs, posMatch[*ConstRef](refPos))
-	if i >= 0 {
-		return n.Refs[i]
-	}
-	ref := &ConstRef{
+	return &ConstRef{
 		RefPos: refPos,
 		Def:    n,
 	}
-	n.Refs = append(n.Refs, ref)
-	slices.SortFunc(n.Refs, cmpPos)
-	return ref
 }
 
 func (n *ConstDef) String() string {

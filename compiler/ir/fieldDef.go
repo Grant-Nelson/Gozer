@@ -3,7 +3,6 @@ package ir
 import (
 	"go/token"
 	"go/types"
-	"slices"
 	"strings"
 
 	"github.com/Grant-Nelson/Gozer/avail/assert"
@@ -22,10 +21,6 @@ type FieldDef struct {
 
 	// Parent is the type that this type is a field of.
 	Parent *TypeDef
-
-	// Refs are all the references to this variable.
-	// These are not walked as children of this reference.
-	Refs []*FieldRef
 }
 
 var (
@@ -47,21 +42,12 @@ func (n *FieldDef) Object() types.Object { return n.VarObj }
 func (n *FieldDef) Name() string         { return n.VarObj.Name() }
 func (n *FieldDef) Kind() types.VarKind  { return n.VarObj.Kind() }
 func (n *FieldDef) Blank() bool          { return n.Name() == `_` }
-func (n *FieldDef) RefCount() int        { return len(n.Refs) }
 
 func (n *FieldDef) Ref(refPos token.Pos) *FieldRef {
-	// Do not assume the references are sorted.
-	i := slices.IndexFunc(n.Refs, posMatch[*FieldRef](refPos))
-	if i >= 0 {
-		return n.Refs[i]
-	}
-	ref := &FieldRef{
+	return &FieldRef{
 		RefPos: refPos,
 		Def:    n,
 	}
-	n.Refs = append(n.Refs, ref)
-	slices.SortFunc(n.Refs, cmpPos)
-	return ref
 }
 
 func (n *FieldDef) String() string {

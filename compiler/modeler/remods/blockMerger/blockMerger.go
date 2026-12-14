@@ -3,6 +3,7 @@ package blockMerger
 import (
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
+	"github.com/Grant-Nelson/Gozer/compiler/ir"
 	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
@@ -41,7 +42,7 @@ func (bm *BlockMerger) Remodel(pkg *project.Package) (con bool, err error) {
 		errGroup: bm.errGroup,
 		pkg:      pkg,
 	}
-	m.merge()
+	m.remodelFuncGroup(pkg.Ir.Funcs)
 	return true, bm.errGroup.FullOrNil()
 }
 
@@ -51,6 +52,94 @@ type blkMerger struct {
 	pkg      *project.Package
 }
 
-func (m *blkMerger) merge() {
-	// TODO: Implement
+func (m *blkMerger) remodelFuncGroup(fns []*ir.FuncDef) {
+	for _, fn := range fns {
+		m.remodelFunc(fn)
+		m.remodelFuncGroup(fn.AnonFuncs)
+	}
+}
+
+func (m *blkMerger) remodelFunc(fn *ir.FuncDef) {
+	change := true
+	for change {
+		change = m.mergeSimpleReturns(fn)
+		// TODO: Add a single follow jump merger
+
+		// Add more merges here
+	}
+}
+
+func (m *blkMerger) mergeSimpleReturns(fn *ir.FuncDef) bool {
+	changed, found := false, true
+	for found {
+		found = false
+		for _, blk := range fn.Blocks {
+			if m.mergeReturn(fn, blk) {
+				found = true
+				changed = true
+				break
+			}
+		}
+	}
+	return changed
+}
+
+func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
+	if len(blk.Prior) <= 1 {
+		// If this only has one and it is possible to be merged then
+		// it will be handled by a single follow jump.
+		return false
+	}
+	high := len(blk.Body) - 1
+	if high <= 0 {
+		return false
+	}
+
+	ret, ok := blk.Body[high].(*ir.ReturnStmt)
+	if !ok {
+		return false
+	}
+
+	phis := map[ir.Expr]*ir.PhiExpr{}
+	for _, s := range blk.Body[:high] {
+		phi, local, ok := isInstForExpr[*ir.PhiExpr](s)
+		if !ok {
+			return false
+		}
+		phis[local] = phi
+	}
+
+	for i := range blk.Prior {
+		m.mergeReturnPrior(i, ret, phis)
+	}
+
+	// TODO: Finish
+
+	return true
+}
+
+func (m *blkMerger) mergeReturnPrior(index int, ret *ir.ReturnStmt, phis map[ir.Expr]*ir.PhiExpr) {
+	ret2 := &ir.ReturnStmt{
+		ReturnPos: ret.ReturnPos,
+		Results:   make([]ir.Expr, len(ret.Results)),
+	}
+	for i, r := range ret.Results {
+		if phi, ok := phis[r]; ok {
+			ret2.Results[i] = phi.Values[index]
+		} else {
+			ret2.Results[i] = r
+		}
+	}
+
+	// TODO: Finish
+
+}
+
+func isInstForExpr[T ir.Expr](s ir.Stmt) (T, *ir.LocalDef, bool) {
+	if local, ok := s.(*ir.LocalDef); ok {
+		e, ok := local.Value.(T)
+		return e, local, ok
+	}
+	var zero T
+	return zero, nil, false
 }

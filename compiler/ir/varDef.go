@@ -12,7 +12,6 @@ type VarDef interface {
 	Name() string
 	Kind() types.VarKind
 	Blank() bool
-	RefCount() int
 
 	VarDefNode()
 }

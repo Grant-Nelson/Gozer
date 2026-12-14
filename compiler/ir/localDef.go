@@ -3,7 +3,6 @@ package ir
 import (
 	"go/token"
 	"go/types"
-	"slices"
 	"strings"
 )
 
@@ -22,10 +21,6 @@ type LocalDef struct {
 	// Value is the optional initial assigned of the variable or
 	// nil to initialize to zero or the variable is a parameter.
 	Value Expr
-
-	// Refs are all the references to this variable.
-	// These are not walked as children of this reference.
-	Refs []*LocalRef
 
 	// Readonly means the variable is a single assignment.
 	Readonly bool
@@ -50,33 +45,32 @@ func (n *LocalDef) Object() types.Object { return n.VarObj }
 func (n *LocalDef) Name() string         { return n.VarObj.Name() }
 func (n *LocalDef) Kind() types.VarKind  { return n.VarObj.Kind() }
 func (n *LocalDef) Blank() bool          { return n.Name() == `_` }
-func (n *LocalDef) RefCount() int        { return len(n.Refs) }
 
 func (n *LocalDef) Ref(refPos token.Pos) *LocalRef {
-	// Do not assume the references are sorted.
-	i := slices.IndexFunc(n.Refs, posMatch[*LocalRef](refPos))
-	if i >= 0 {
-		return n.Refs[i]
-	}
-	ref := &LocalRef{
+	return &LocalRef{
 		RefPos: refPos,
 		Def:    n,
 	}
-	n.Refs = append(n.Refs, ref)
-	slices.SortFunc(n.Refs, cmpPos)
-	return ref
 }
 
 func (n *LocalDef) String() string {
 	buf := &strings.Builder{}
 	buf.WriteString(trimComment(n.Comment))
+	if n.Readonly {
+		buf.WriteString(`readonly `)
+	}
 	if n.VarObj == nil {
 		buf.WriteString(`<missing var obj>`)
 	} else if n.Blank() {
 		buf.WriteString(`_`)
 	} else {
-		result, _ := strings.CutPrefix(toString(n.VarObj), `var `)
-		buf.WriteString(result)
+		switch n.VarObj.Kind() {
+		case types.ParamVar, types.RecvVar, types.ResultVar:
+			result, _ := strings.CutPrefix(toString(n.VarObj), `var `)
+			buf.WriteString(result)
+		default:
+			buf.WriteString(toString(n.VarObj))
+		}
 	}
 	if n.Value != nil {
 		buf.WriteString(` = `)
