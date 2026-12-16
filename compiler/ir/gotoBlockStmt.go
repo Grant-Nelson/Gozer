@@ -5,8 +5,12 @@ import "go/token"
 // GotoBlockStmt is a flow control statement for a goto jump to another block.
 // This is unique to IR and not a mirror of an AST node.
 type GotoBlockStmt struct {
+
+	// SrcPos is the location that caused this goto to exist.
 	SrcPos token.Pos
-	Block  *BlockRef
+
+	// Block is the block this goto jumps to.
+	Block *BlockRef
 }
 
 var (

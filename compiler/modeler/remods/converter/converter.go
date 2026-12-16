@@ -735,12 +735,10 @@ func (c *converter) FromUnOp(in *ssa.UnOp) ir.Expr {
 }
 
 func (c *converter) FromPhi(phi *ssa.Phi) ir.Expr {
-	blocks := c.getIrBlocks(phi.Block().Preds)
 	values := c.FromOperandSlice(phi.Edges)
 	return &ir.PhiExpr{
 		Hint:   phi.Comment,
 		PhiPos: phi.Pos(),
-		Blocks: blocks,
 		Values: values,
 	}
 }
