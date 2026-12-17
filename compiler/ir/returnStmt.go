@@ -4,8 +4,11 @@ import "go/token"
 
 // ReturnStmt is a node that represents a return statement.
 type ReturnStmt struct {
-	ReturnPos token.Pos // position of "return" keyword
-	Results   []Expr    // result expressions; or nil
+	// ReturnPos is the position of "return" keyword
+	ReturnPos token.Pos
+
+	// Results is the result expressions; or nil if void
+	Results []Expr
 }
 
 var (

@@ -387,14 +387,7 @@ func (c *converter) FillFunction(f *ssa.Function) {
 		blocks[i] = &ir.Block{Index: i}
 	}
 	def.Blocks = blocks
-
-	// Pre-populate some block information
 	blocks[0].Params = params
-	for i, blk := range f.Blocks {
-		b := blocks[i]
-		b.Prior = c.getIrBlocks(blk.Preds)
-		b.Follow = c.getIrBlocks(blk.Succs)
-	}
 
 	// Prepare the instruction local variables
 	for _, blk := range f.Blocks {
@@ -427,6 +420,13 @@ func (c *converter) FillFunction(f *ssa.Function) {
 
 	for _, anon := range f.AnonFuncs {
 		c.FillFunction(anon)
+	}
+
+	// Finish populating blocks
+	for i, blk := range f.Blocks {
+		b := blocks[i]
+		b.Prior = c.getIrBlocks(blk.Preds)
+		b.Follow = c.getIrBlocks(blk.Succs)
 	}
 
 	// TODO: Set def.ReturnBlocks

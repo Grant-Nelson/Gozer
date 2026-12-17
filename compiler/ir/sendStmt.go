@@ -4,17 +4,27 @@ import "go/token"
 
 // SendStmt is a node that represents a send statement.
 type SendStmt struct {
-	ArrowPos token.Pos // position of "<-"
-	Chan     Expr
-	Value    Expr
+	// ArrowPos is the position of "<-"
+	ArrowPos token.Pos
+
+	// Chan is the expression for the channel to send to.
+	Chan Expr
+
+	// Value is the expression for the value to send.
+	Value Expr
+
+	// Follow is the block to goto after this channel returns.
+	Follow *Block
 }
 
 var (
-	_ Stmt   = (*SendStmt)(nil)
-	_ Parent = (*SendStmt)(nil)
+	_ Stmt     = (*SendStmt)(nil)
+	_ FlowCtrl = (*SendStmt)(nil)
+	_ Parent   = (*SendStmt)(nil)
 )
 
-func (*SendStmt) StmtNode() {}
+func (*SendStmt) StmtNode()     {}
+func (*SendStmt) FlowCtrlNode() {}
 
 func (n *SendStmt) Pos() token.Pos { return n.ArrowPos }
 
