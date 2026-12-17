@@ -9,8 +9,15 @@ type GotoBlockStmt struct {
 	// SrcPos is the location that caused this goto to exist.
 	SrcPos token.Pos
 
-	// Block is the block this goto jumps to.
-	Block *BlockRef
+	// From is the pointer to the block this goto is part of.
+	From *Block
+
+	// To is the block this goto jumps to with the arguments
+	// that will be passed to
+	To *Block
+
+	// Args are the arguments to pass onto the block when invoked.
+	Args []Expr
 }
 
 var (
@@ -23,17 +30,16 @@ func (*GotoBlockStmt) StmtNode()     {}
 func (*GotoBlockStmt) FlowCtrlNode() {}
 
 func (n *GotoBlockStmt) Pos() token.Pos  { return n.SrcPos }
-func (n *GotoBlockStmt) String() string  { return `goto(` + toString(n.Block) + `)` }
+func (n *GotoBlockStmt) String() string  { return `goto(` + toString(n.To) + `)` }
 func (n *GotoBlockStmt) ChildCount() int { return 1 }
 
-func (n *GotoBlockStmt) Children(yield func(Node) bool) { _ = YieldNode(n.Block, yield) }
+func (n *GotoBlockStmt) Children(yield func(Node) bool) { _ = YieldNode(n.To, yield) }
 
-func NewGotoBlockStmt(pos token.Pos, nextBlk *Block, args ...Expr) *GotoBlockStmt {
+func NewGotoBlockStmt(pos token.Pos, from, to *Block, args ...Expr) *GotoBlockStmt {
 	return &GotoBlockStmt{
 		SrcPos: pos,
-		Block: &BlockRef{
-			Block: nextBlk,
-			Args:  args,
-		},
+		From:   from,
+		To:     to,
+		Args:   args,
 	}
 }

@@ -23,17 +23,20 @@ type CallExpr struct {
 	// ResultType is the type that is returned from this call.
 	ResultType types.Type
 
-	Follow *BlockRef
+	// Follow is the block to goto after this call returns.
+	Follow *Block
 }
 
 var (
-	_ Expr   = (*CallExpr)(nil)
-	_ Stmt   = (*CallExpr)(nil)
-	_ Parent = (*CallExpr)(nil)
+	_ Expr     = (*CallExpr)(nil)
+	_ Stmt     = (*CallExpr)(nil)
+	_ FlowCtrl = (*CallExpr)(nil)
+	_ Parent   = (*CallExpr)(nil)
 )
 
-func (*CallExpr) ExprNode() {}
-func (*CallExpr) StmtNode() {}
+func (*CallExpr) ExprNode()     {}
+func (*CallExpr) StmtNode()     {}
+func (*CallExpr) FlowCtrlNode() {}
 
 func (n *CallExpr) Pos() token.Pos   { return n.LeftParenPos }
 func (n *CallExpr) Type() types.Type { return n.ResultType }
