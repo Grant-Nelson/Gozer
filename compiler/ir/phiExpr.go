@@ -15,6 +15,9 @@ type PhiExpr struct {
 	// PhiPos is the position of the phi.
 	PhiPos token.Pos
 
+	// Block is the pointer to the block this phi is part of.
+	Block *Block
+
 	// Values are the values corresponding to the prior blocks
 	// of the parent block this phi is part of.
 	Values []Expr

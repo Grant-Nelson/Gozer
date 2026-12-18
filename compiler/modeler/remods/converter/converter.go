@@ -16,7 +16,6 @@ import (
 	"github.com/Grant-Nelson/Gozer/avail/assert"
 	"github.com/Grant-Nelson/Gozer/avail/astTools"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
-	"github.com/Grant-Nelson/Gozer/avail/iterator"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
 	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/binaryOp"
@@ -367,7 +366,7 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	defer c.clearFuncData()
 	c.curFunc = def
 
-	//debug.Function(f) // TODO: REMOVE
+	// debug.Function(f) // TODO: REMOVE
 	// debug.MemberTree(f) // TODO: REMOVE
 
 	// Setup parameters
@@ -414,30 +413,23 @@ func (c *converter) FillFunction(f *ssa.Function) {
 	}
 
 	// Populate the blocks
-	for i, blk := range f.Blocks {
-		c.FillBlock(blocks[i], blk)
+	for _, blk := range f.Blocks {
+		c.FillBlock(blk)
 	}
 
 	for _, anon := range f.AnonFuncs {
 		c.FillFunction(anon)
 	}
 
-	// Finish populating blocks
-	for i, blk := range f.Blocks {
-		b := blocks[i]
-		b.Prior = c.getIrBlocks(blk.Preds)
-		b.Follow = c.getIrBlocks(blk.Succs)
-	}
-
 	// TODO: Set def.ReturnBlocks
 }
 
-func (c *converter) getIrBlocks(blocks []*ssa.BasicBlock) []*ir.Block {
-	getIrBlock := func(bb *ssa.BasicBlock) *ir.Block { return c.curFunc.Blocks[bb.Index] }
-	return iterator.Iterate(blocks).Select(getIrBlock).ToSlice()
+func (c *converter) getIrBlock(b *ssa.BasicBlock) *ir.Block {
+	return c.curFunc.Blocks[b.Index]
 }
 
-func (c *converter) FillBlock(b *ir.Block, blk *ssa.BasicBlock) {
+func (c *converter) FillBlock(blk *ssa.BasicBlock) {
+	b := c.getIrBlock(blk)
 	c.curBlock = b
 	body := []ir.Stmt{}
 	for i, in := range blk.Instrs {
@@ -501,49 +493,52 @@ func (c *converter) FromReturn(in *ssa.Return) ir.Stmt {
 }
 
 func (c *converter) FromIf(i *ssa.If) ir.Stmt {
-	follow := c.curBlock.Follow
-	if len(follow) != 2 {
-		panic(faults.New(`Unexpected number of successors in ssa.If`).
-			With(`package`, c.SsaPkg.Pkg.Path()).
-			With(`instruction`, i.String()).
-			With(`pos`, c.pos(i.Pos())).
-			With(`instr index`, c.curInstr).
-			With(`count`, follow))
+	follow := i.Block().Succs
+	assert.SliceLen(follow, 2)
+
+	thenBlk := c.getIrBlock(follow[0])
+	thenJump := &ir.GotoBlockStmt{
+		SrcPos: i.Pos(),
+		From:   c.curBlock,
+		To:     thenBlk,
 	}
+
+	elseBlk := c.getIrBlock(follow[1])
+	elseJump := &ir.GotoBlockStmt{
+		SrcPos: i.Pos(),
+		From:   c.curBlock,
+		To:     elseBlk,
+	}
+
+	assert.EmptySlice(c.curBlock.Follow)
+	c.curBlock.Follow = []ir.FlowCtrl{thenJump, elseJump}
+	thenBlk.Prior = append(thenBlk.Prior, thenJump)
+	elseBlk.Prior = append(elseBlk.Prior, elseJump)
 
 	return &ir.IfStmt{
 		IfPos: i.Pos(),
 		Cond:  c.FromOperand(i.Cond),
-		Body: []ir.Stmt{
-			&ir.GotoBlockStmt{
-				SrcPos: i.Pos(),
-				Block:  &ir.BlockRef{Block: follow[0]},
-			},
-		},
-		Else: []ir.Stmt{
-			&ir.GotoBlockStmt{
-				SrcPos: i.Pos(),
-				Block:  &ir.BlockRef{Block: follow[1]},
-			},
-		},
+		Body:  []ir.Stmt{thenJump},
+		Else:  []ir.Stmt{elseJump},
 	}
 }
 
 func (c *converter) FromJump(j *ssa.Jump) ir.Stmt {
-	follow := c.curBlock.Follow
-	if len(follow) != 1 {
-		panic(faults.New(`Unexpected number of successors in ssa.Jump`).
-			With(`package`, c.SsaPkg.Pkg.Path()).
-			With(`instruction`, j.String()).
-			With(`pos`, c.pos(j.Pos())).
-			With(`instr index`, c.curInstr).
-			With(`count`, follow))
+	follow := j.Block().Succs
+	assert.SliceLen(follow, 1)
+
+	toBlk := c.getIrBlock(follow[0])
+	toJump := &ir.GotoBlockStmt{
+		SrcPos: j.Pos(),
+		From:   c.curBlock,
+		To:     toBlk,
 	}
 
-	return &ir.GotoBlockStmt{
-		SrcPos: j.Pos(),
-		Block:  &ir.BlockRef{Block: follow[0]},
-	}
+	assert.EmptySlice(c.curBlock.Follow)
+	c.curBlock.Follow = []ir.FlowCtrl{toJump}
+	toBlk.Prior = append(toBlk.Prior, toJump)
+
+	return toJump
 }
 
 func (c *converter) FromStore(s *ssa.Store) ir.Stmt {
@@ -739,6 +734,7 @@ func (c *converter) FromPhi(phi *ssa.Phi) ir.Expr {
 	return &ir.PhiExpr{
 		Hint:   phi.Comment,
 		PhiPos: phi.Pos(),
+		Block:  c.curBlock,
 		Values: values,
 	}
 }

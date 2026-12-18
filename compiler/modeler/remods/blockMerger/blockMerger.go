@@ -95,6 +95,14 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 		return false
 	}
 
+	// Check that all prior are simple goto jumps and
+	// not a send, receive, call, etc returns.
+	for _, p := range blk.Prior {
+		if _, ok := p.(*ir.GotoBlockStmt); !ok {
+			return false
+		}
+	}
+
 	ret, ok := blk.Body[high].(*ir.ReturnStmt)
 	if !ok {
 		return false
