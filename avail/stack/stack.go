@@ -52,6 +52,13 @@ type Stack[T any] interface {
 	// If the stack is empty, this will return the zero T value.
 	Peek() T
 
+	// PeekRef will return the pointer to the top value on the stack without
+	// removing it. This pointer is only valid while the value is in the stack
+	// so do not hold onto the pointer. This is only for quick updates to
+	// the top value without requiring a pop and push to change the value.
+	// If the stack is empty, this will return nil.
+	PeekRef() *T
+
 	// PushOne will push a single value onto the top of the stack.
 	// Returns this stack so calls can be chained.
 	PushOne(value T) Stack[T]
@@ -208,6 +215,13 @@ func (s *stackImp[T]) Peek() T {
 		return s.zero
 	}
 	return s.top.value
+}
+
+func (s *stackImp[T]) PeekRef() *T {
+	if s.top == nil {
+		return nil
+	}
+	return &s.top.value
 }
 
 func (s *stackImp[T]) PushOne(value T) Stack[T] {

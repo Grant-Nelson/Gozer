@@ -1,6 +1,8 @@
 package ir
 
 import (
+	"go/token"
+
 	"github.com/Grant-Nelson/Gozer/avail/iterator"
 	"github.com/Grant-Nelson/Gozer/avail/stack"
 )
@@ -20,9 +22,6 @@ type Parent interface {
 	// Children will call yield for all children to this node in read order.
 	// This will not return references to nodes that are not directly
 	// child node of this node. This must not yield a nil node.
-	//
-	// This returns false if yield returns false to exit the yield
-	// early. If yield never returns false, this will return true.
 	Children(yield func(Node) bool)
 }
 
@@ -54,6 +53,7 @@ func YieldSlice[T NodeConstraint, S ~[]T](s S, yield func(Node) bool) bool {
 // WalkStep will be returned from a walk. One instance is reused
 // for each step so don't hold onto the instance.
 type WalkStep struct {
+	// Node is the node in this step.
 	Node Node
 
 	// Skip can be set to true so that the children of the current
@@ -74,6 +74,9 @@ func Walk[T Node](roots ...T) iterator.Iterator[*WalkStep] {
 	return WalkStack(s)
 }
 
+// WalkStack will walk all the nodes and child nodes in the given stack.
+// The given stack can be reused in consecutive walks to reuse preallocated
+// stack capacity.
 func WalkStack(roots stack.Stack[Node]) iterator.Iterator[*WalkStep] {
 	return func(yield func(*WalkStep) bool) {
 		step := &WalkStep{}
@@ -87,6 +90,105 @@ func WalkStack(roots stack.Stack[Node]) iterator.Iterator[*WalkStep] {
 				if p, ok := node.(Parent); ok {
 					roots.Grow(p.ChildCount())
 					roots.PushSeq(p.Children)
+				}
+			}
+		}
+	}
+}
+
+// WalkStepWithParents will be returned from a walk
+// when the parents are being tracked.
+// One instance is reused for each step so don't hold onto the instance.
+type WalkStepWithParents struct {
+	WalkStep
+
+	// Parents is the stack of parents.
+	// May be nil if parents are not being tracked.
+	Parents stack.Stack[Node]
+
+	// Indices is the index of this node in the parents.
+	// May be nil if indices are not being tracked.
+	Indices stack.Stack[int]
+}
+
+func (s *WalkStepWithParents) Parent() Node {
+	if s.Parents != nil {
+		return s.Parents.Peek()
+	}
+	return nil
+}
+
+func (s *WalkStepWithParents) Index() int {
+	if s.Indices != nil {
+		return s.Indices.Peek()
+	}
+	return 0
+}
+
+func (s *WalkStepWithParents) Depth() int {
+	if s.Parents != nil {
+		return s.Parents.Count()
+	}
+	if s.Indices != nil {
+		return s.Indices.Count()
+	}
+	return 0
+}
+
+type walkEndNode struct{}
+
+var _ Node = (*walkEndNode)(nil)
+var walkEndNodeSingleton = &walkEndNode{}
+
+func (*walkEndNode) Pos() token.Pos { return token.NoPos }
+func (*walkEndNode) String() string { return `walkEndNode` }
+
+func WalkWithParents[T Node](roots ...T) iterator.Iterator[*WalkStepWithParents] {
+	s := stack.New[Node]()
+	p := stack.New[Node]()
+	i := stack.New[int]()
+	s.Grow(len(roots))
+	s.PushSeq(iterator.Iterate(roots).OfType[Node]())
+	return WalkStackWithParents(s, p, i)
+}
+
+func WalkStackWithParents(roots, parents stack.Stack[Node], indices stack.Stack[int]) iterator.Iterator[*WalkStepWithParents] {
+	return func(yield func(*WalkStepWithParents) bool) {
+		step := &WalkStepWithParents{
+			Parents: parents,
+			Indices: indices,
+		}
+		for node := range roots.PopAll() {
+			if node == walkEndNodeSingleton {
+				if parents != nil {
+					parents.Pop()
+				}
+				if indices != nil {
+					indices.Pop()
+				}
+				continue
+			}
+			if indices != nil && !indices.Empty() {
+				*indices.PeekRef()++
+			}
+			step.Node = node
+			step.Skip = false
+			if !yield(step) {
+				return
+			}
+			if !step.Skip {
+				if p, ok := node.(Parent); ok {
+					if pCount := p.ChildCount(); pCount > 0 {
+						roots.Push(walkEndNodeSingleton)
+						if parents != nil {
+							parents.Push(node)
+						}
+						if indices != nil {
+							indices.Push(-1)
+						}
+						roots.Grow(p.ChildCount())
+						roots.PushSeq(p.Children)
+					}
 				}
 			}
 		}

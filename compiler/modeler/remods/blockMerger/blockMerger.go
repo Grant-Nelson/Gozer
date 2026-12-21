@@ -131,6 +131,7 @@ func (m *blkMerger) mergeReturnPrior(index int, ret *ir.ReturnStmt, phis map[ir.
 		ReturnPos: ret.ReturnPos,
 		Results:   make([]ir.Expr, len(ret.Results)),
 	}
+
 	for i, r := range ret.Results {
 		if phi, ok := phis[r]; ok {
 			ret2.Results[i] = phi.Values[index]
