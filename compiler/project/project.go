@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"go/token"
 	"iter"
+	"maps"
 	"slices"
 
 	"golang.org/x/tools/go/packages"
+	"golang.org/x/tools/go/ssa"
 
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/compiler/project/enums/buildState"
@@ -31,6 +33,9 @@ type Project struct {
 
 	// PackageMap is the set of all packages keyed by the package's import path.
 	PackageMap map[string]*Package
+
+	// Ssa is the project in the SSA IR program form.
+	Ssa *ssa.Program
 }
 
 // New constructs a new project and initializes that project
@@ -63,13 +68,18 @@ func (proj *Project) insertPackage(basePkg *packages.Package) {
 	proj.PackageMap[basePkg.PkgPath] = pkg
 
 	depth := 0
-	for pkgPath := range basePkg.Imports {
-		depth = max(depth, proj.PackageMap[pkgPath].Depth+1)
+	impPaths := slices.Sorted(maps.Keys(basePkg.Imports))
+	imports := make([]*Package, len(impPaths))
+	for i, pkgPath := range impPaths {
+		imp := proj.PackageMap[pkgPath]
+		depth = max(depth, imp.Depth+1)
+		imports[i] = imp
 	}
 	pkg.Depth = depth
+	pkg.Imports = imports
 }
 
-// assignRootPackage set an existing package as a root package.
+// assignRootPackage sets an existing package as a root package.
 // This assumes that the package has already been added.
 func (proj *Project) assignRootPackage(root *packages.Package) {
 	rootPkg := proj.PackageMap[root.PkgPath]
@@ -97,10 +107,24 @@ func (proj *Project) UnfinishedPackages() iter.Seq[*Package] {
 	}
 }
 
-// CollectErrors checks the types for any errors and
-// adds all of them to the given error group.
+// CollectErrors checks the types for any errors
+// and adds all of them to the given error group.
 func (proj *Project) CollectErrors(errGroup *faults.ErrGroup) {
 	for _, pkg := range proj.AllPackages {
-		pkg.CollectErrors(errGroup)
+		collectErrors(pkg, errGroup)
+	}
+}
+
+// collectErrors checks the types for any errors in the AST package
+// and adds all of them to the given error group.
+func collectErrors(pkg *Package, errGroup *faults.ErrGroup) {
+	if p := pkg.Ast; p != nil {
+		if count := len(p.Errors); count > 0 {
+			errs := make([]error, count)
+			for i, err := range p.Errors {
+				errs[i] = err
+			}
+			errGroup.Add(errs...)
+		}
 	}
 }

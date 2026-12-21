@@ -163,11 +163,28 @@ func Nil[T any, P ~*T](p P) {
 	}
 }
 
+// Nil asserts that the interface `a` is nil, otherwise panics.
+func NilI(p any) {
+	if Enabled() && p != nil {
+		panic(faults.New(`failed must be nil check`, ErrAssert).
+			WithTypeOf(`type`, p).
+			With(`value`, p))
+	}
+}
+
 // NotNil asserts that the pointer `a` is not nil, otherwise panics.
 func NotNil[T any, P ~*T](p P) {
 	if Enabled() && p == nil {
 		panic(faults.New(`failed not nil check`, ErrAssert).
 			WithTypeFor[P](`type`))
+	}
+}
+
+// NotNilI asserts that interface `a` is not nil, otherwise panics.
+func NotNilI(p any) {
+	if Enabled() && p == nil {
+		panic(faults.New(`failed not nil check`, ErrAssert).
+			WithTypeOf(`type`, p))
 	}
 }
 
@@ -218,6 +235,28 @@ func False(a bool) {
 	}
 }
 
+// IsType asserts that `a` is the given type, otherwise panics.
+func IsType[T any](a any) {
+	if Enabled() {
+		if _, ok := a.(T); !ok {
+			panic(faults.New(`failed type check`, ErrAssert).
+				WithTypeOf(`type`, a).
+				WithTypeFor[T](`wanted`))
+		}
+	}
+}
+
+// NotType asserts that `a` is the given type, otherwise panics.
+func NotType[T any](a any) {
+	if Enabled() {
+		if _, ok := a.(T); ok {
+			panic(faults.New(`failed not type check`, ErrAssert).
+				WithTypeOf(`type`, a).
+				WithTypeFor[T](`unwanted`))
+		}
+	}
+}
+
 // EmptyStr asserts that `s` is an empty string, otherwise panics.
 func EmptyStr[T ~string](s T) {
 	if Enabled() {
@@ -250,6 +289,56 @@ func StrRange[T ~string](s T, low, high int) {
 				With(`length`, ln).
 				With(`low`, low).
 				With(`high`, high))
+		}
+	}
+}
+
+// StrFewer asserts that the length of `s` is fewer than
+// the given maximum length, otherwise panics.
+func StrFewer[T ~string](s T, above int) {
+	if Enabled() {
+		if ln := len(s); ln >= above {
+			panic(faults.New(`failed string length is fewer than check`, ErrAssert).
+				WithTypeFor[T](`type`).
+				With(`length`, ln).
+				With(`above`, above))
+		}
+	}
+}
+
+// StrMore asserts that the length of `s` is more than
+// the given `below` length, otherwise panics.
+func StrMore[T ~string](s T, below int) {
+	if Enabled() {
+		if ln := len(s); ln <= below {
+			panic(faults.New(`failed string length is more than check`, ErrAssert).
+				WithTypeFor[T](`type`).
+				With(`length`, ln).
+				With(`below`, below))
+		}
+	}
+}
+
+// StrLen asserts that `s` is the given expected length, otherwise panics.
+func StrLen[T ~string](s T, expected int) {
+	if Enabled() {
+		if ln := len(s); ln != expected {
+			panic(faults.New(`failed string length is equal check`, ErrAssert).
+				WithTypeFor[T](`type`).
+				With(`length`, ln).
+				With(`expected`, expected))
+		}
+	}
+}
+
+// StrNotLen asserts that `s` is not the given unexpected length, otherwise panics.
+func StrNotLen[T ~string](s T, unexpected int) {
+	if Enabled() {
+		if ln := len(s); ln == unexpected {
+			panic(faults.New(`failed string length not equal check`, ErrAssert).
+				WithTypeFor[T](`type`).
+				With(`length`, ln).
+				With(`unexpected`, unexpected))
 		}
 	}
 }
@@ -290,6 +379,56 @@ func SliceRange[T any, S ~[]T](s S, low, high int) {
 	}
 }
 
+// SliceFewer asserts that the length of `s` is fewer than
+// the given `above` length, otherwise panics.
+func SliceFewer[T any, S ~[]T](s S, above int) {
+	if Enabled() {
+		if ln := len(s); ln >= above {
+			panic(faults.New(`failed slice length is fewer than check`, ErrAssert).
+				WithTypeFor[S](`type`).
+				With(`length`, ln).
+				With(`above`, above))
+		}
+	}
+}
+
+// SliceMore asserts that the length of `s` is more than
+// the given `below` length, otherwise panics.
+func SliceMore[T any, S ~[]T](s S, below int) {
+	if Enabled() {
+		if ln := len(s); ln < below {
+			panic(faults.New(`failed slice length is more than check`, ErrAssert).
+				WithTypeFor[S](`type`).
+				With(`length`, ln).
+				With(`below`, below))
+		}
+	}
+}
+
+// SliceLen asserts that `s` is the given expected length, otherwise panics.
+func SliceLen[T any, S ~[]T](s S, expected int) {
+	if Enabled() {
+		if ln := len(s); ln != expected {
+			panic(faults.New(`failed slice length is equal check`, ErrAssert).
+				WithTypeFor[S](`type`).
+				With(`length`, ln).
+				With(`expected`, expected))
+		}
+	}
+}
+
+// SliceNotLen asserts that `s` is not the given unexpected length, otherwise panics.
+func SliceNotLen[T any, S ~[]T](s S, unexpected int) {
+	if Enabled() {
+		if ln := len(s); ln == unexpected {
+			panic(faults.New(`failed slice length not equal check`, ErrAssert).
+				WithTypeFor[S](`type`).
+				With(`length`, ln).
+				With(`unexpected`, unexpected))
+		}
+	}
+}
+
 // EmptyMap asserts that `m` is empty, otherwise panics.
 func EmptyMap[K comparable, V any, M ~map[K]V](m M) {
 	if Enabled() {
@@ -322,6 +461,56 @@ func MapRange[K comparable, V any, M ~map[K]V](m M, low, high int) {
 				With(`length`, ln).
 				With(`low`, low).
 				With(`high`, high))
+		}
+	}
+}
+
+// MapFewer asserts that the length of `m` is fewer than
+// the given `above` length, otherwise panics.
+func MapFewer[K comparable, V any, M ~map[K]V](m M, above int) {
+	if Enabled() {
+		if ln := len(m); ln >= above {
+			panic(faults.New(`failed map length is fewer than check`, ErrAssert).
+				WithTypeFor[M](`type`).
+				With(`length`, ln).
+				With(`above`, above))
+		}
+	}
+}
+
+// MapMore asserts that the length of `m` is more than
+// the given `below` length, otherwise panics.
+func MapMore[K comparable, V any, M ~map[K]V](m M, below int) {
+	if Enabled() {
+		if ln := len(m); ln <= below {
+			panic(faults.New(`failed map length is more than check`, ErrAssert).
+				WithTypeFor[M](`type`).
+				With(`length`, ln).
+				With(`below`, below))
+		}
+	}
+}
+
+// MapLen asserts that `m` is the given expected length, otherwise panics.
+func MapLen[K comparable, V any, M ~map[K]V](m M, expected int) {
+	if Enabled() {
+		if ln := len(m); ln != expected {
+			panic(faults.New(`failed map length is equal check`, ErrAssert).
+				WithTypeFor[M](`type`).
+				With(`length`, ln).
+				With(`expected`, expected))
+		}
+	}
+}
+
+// MapNotLen asserts that `m` is not the given unexpected length, otherwise panics.
+func MapNotLen[K comparable, V any, M ~map[K]V](m M, unexpected int) {
+	if Enabled() {
+		if ln := len(m); ln == unexpected {
+			panic(faults.New(`failed map length not equal check`, ErrAssert).
+				WithTypeFor[M](`type`).
+				With(`length`, ln).
+				With(`unexpected`, unexpected))
 		}
 	}
 }

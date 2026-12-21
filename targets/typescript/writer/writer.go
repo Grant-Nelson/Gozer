@@ -6,7 +6,7 @@ import (
 	"github.com/Grant-Nelson/Gozer/avail/coder"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
-	"github.com/Grant-Nelson/Gozer/compiler/modeler/remodel"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
@@ -14,22 +14,24 @@ type Config struct {
 	ErrGroup *faults.ErrGroup
 }
 
-type writerFactory struct {
-	errGroup *faults.ErrGroup
-}
-
-func New(cfg *Config) remodel.RemodelFactory {
-	return &writerFactory{
+func New(cfg *Config) remods.Remodeler {
+	return &writeRemodeler{
 		errGroup: cfg.ErrGroup,
 	}
 }
 
-func (f *writerFactory) StartPackage(pkg *project.Package) (bool, remodel.Remodeler, error) {
-	w := &writer{
-		errGroup: f.errGroup,
+type writeRemodeler struct {
+	errGroup *faults.ErrGroup
+}
+
+var _ remods.Remodeler = (*writeRemodeler)(nil)
+
+func (w *writeRemodeler) Remodel(pkg *project.Package) (bool, error) {
+	pw := &writer{
+		errGroup: w.errGroup,
 		pkg:      pkg,
 	}
-	return true, w, nil
+	return true, pw.writePackage()
 }
 
 type writer struct {
@@ -45,8 +47,8 @@ func (w *writer) getModuleFilePath(pkgPath string) string {
 	return filepath.Join(pkgPath, `temp.ts`)
 }
 
-func (w *writer) Remodel() (con bool, err error) {
-	w.errGroup.Recover(&err)
+func (w *writer) writePackage() (err error) {
+	defer w.errGroup.Recover(&err)
 
 	modulePath := w.getModuleFilePath(w.pkg.PkgPath())
 	w.c = coder.New(modulePath, `  `, `// `)
@@ -58,15 +60,9 @@ func (w *writer) Remodel() (con bool, err error) {
 	w.writeVars()
 	w.writeFuncs()
 
-	return true, w.errGroup.FullOrNil()
-}
-
-func (w *writer) PackageDone() (con bool, err error) {
-	w.errGroup.Recover(&err)
-
 	// TODO: Implement saving module file
 
-	return true, nil
+	return w.errGroup.FullOrNil()
 }
 
 func (w *writer) writePackageComment() {
@@ -124,19 +120,17 @@ func (w *writer) writeVars() {
 	}
 }
 
-func (w *writer) writeVar(vr *ir.VarDef) {
+func (w *writer) writeVar(vr *ir.GlobalDef) {
 	w.c.WriteComment(vr.Comment)
 	if vr.VarObj.Exported() {
 		w.c.Write(`export `)
 	}
-	w.c.WriteLn(`var `, vr.VarObj.Name(), ` = `)
-	w.writeExpr(vr.Value)
-	w.c.WriteLn(`;`)
+	w.c.WriteLn(`var `, vr.VarObj.Name())
+	_ = w.writeExpr // TODO: REMOVE
 }
 
 func (w *writer) writeExpr(expr ir.Expr) {
 	switch expr := expr.(type) {
-
 	// TODO: Implement
 
 	default:
@@ -155,7 +149,7 @@ func (w *writer) writeFuncs() {
 
 func (w *writer) writeFunc(fn *ir.FuncDef) {
 	// TODO: Implement
-	w.writeBlocks(fn.Func.Blocks)
+	w.writeBlocks(fn.Blocks)
 }
 
 func (w *writer) writeBlocks(blocks []*ir.Block) {

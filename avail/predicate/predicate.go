@@ -77,6 +77,14 @@ func IsNotZero[T comparable]() Predicate[T] {
 	return func(t T) bool { return t != zero }
 }
 
+func Equal[T comparable](v T) Predicate[T] {
+	return func(t T) bool { return t == v }
+}
+
+func NotEqual[T comparable](v T) Predicate[T] {
+	return func(t T) bool { return t != v }
+}
+
 func GreaterThan[T cmp.Ordered](v T) Predicate[T] {
 	return func(t T) bool { return t > v }
 }

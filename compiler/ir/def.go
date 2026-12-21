@@ -1,6 +1,8 @@
 package ir
 
-import "go/types"
+import (
+	"go/types"
+)
 
 type Def interface {
 	Stmt

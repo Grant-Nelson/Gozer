@@ -18,7 +18,7 @@ import (
 // and there are only a few that will apply directly to the target.
 func (c *converter) FromCommentGroup(cg *ast.CommentGroup, target ir.Node) []ir.Directive {
 	ds := []ir.Directive{}
-	for d := range astTools.DirectivesFromGroup(cg) {
+	for d := range astTools.Directives(cg) {
 		if dt := c.FromDirective(d, target); dt != nil {
 			ds = append(ds, dt)
 		}

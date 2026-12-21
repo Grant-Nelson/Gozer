@@ -12,7 +12,16 @@ type TypeDef struct {
 	// Directives attached to this type declaration.
 	Directives []Directive
 
+	// TypeObj is the object type for this type definition.
 	TypeObj *types.TypeName
+
+	// Fields are the fields for this type is the type
+	// is has an underlying struct or for synthesized fields.
+	Fields []*VarDef
+
+	// Methods are the functions that have this type or
+	// the pointer for this type as the receiver.
+	Methods []*FuncDef
 }
 
 var (
@@ -27,9 +36,30 @@ func (*TypeDef) StmtNode() {}
 func (n *TypeDef) Pos() token.Pos       { return n.TypeObj.Pos() }
 func (n *TypeDef) Type() types.Type     { return n.TypeObj.Type() }
 func (n *TypeDef) Object() types.Object { return n.TypeObj }
-func (n *TypeDef) String() string       { return toString(n.TypeObj) }
-func (n *TypeDef) ChildCount() int      { return len(n.Directives) }
+func (n *TypeDef) ChildCount() int      { return len(n.Directives) + len(n.Methods) }
+
+func (n *TypeDef) Ref(refPos token.Pos) *TypeRef {
+	return &TypeRef{
+		RefPos: refPos,
+		Def:    n,
+		// TypeArgs and Instance are not set here
+	}
+}
+
+func (n *TypeDef) String() string {
+	comment := trimComment(n.Comment)
+	result := `<missing type obj>`
+	if n.TypeObj != nil {
+		result = toString(n.TypeObj)
+	}
+	tail := ``
+	if len(n.Methods) > 0 {
+		tail = nlStr + linesString(n.Methods)
+	}
+	return comment + result + tail
+}
 
 func (n *TypeDef) Children(yield func(Node) bool) {
-	_ = YieldSlice(n.Directives, yield)
+	_ = YieldSlice(n.Directives, yield) &&
+		YieldSlice(n.Methods, yield)
 }

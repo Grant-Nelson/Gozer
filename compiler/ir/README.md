@@ -5,10 +5,10 @@ and target languages. The IR node interfaces have exported methods
 so that custom IR nodes specific to a target language can be added into
 the IR as needed.
 
-The IR will not store Go's AST exactly. It will resolve type nodes
+The IR will not store Go's AST nor SSA exactly. It will resolve type nodes
 into the types that they represent and replace nodes like identifiers
 with specific nodes based on the type that the identifier represents.
-This means that the original Go AST will not be able to be recreated
+This means that the original Go AST or SSA will not be able to be recreated
 from the IR. However, the IR will contain positional information to
 be able to properly identify where in the GO code different nodes
 came from.

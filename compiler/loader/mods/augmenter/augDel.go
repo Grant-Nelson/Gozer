@@ -65,7 +65,7 @@ var (
 )
 
 func (a *augDel) ModifyAstFile(f *ast.File) (bool, error) {
-	for it := range astTools.Idents(a.pkg.Ast.Fset, f) {
+	for it := range astTools.Idents(f) {
 		for _, handle := range a.delHandles {
 			deleted, err := handle(it)
 			if err != nil {
@@ -92,7 +92,7 @@ func (a *augDel) tryDelFunc(it *astTools.IdentIteratorValue) (bool, error) {
 	if it.FuncDecl == nil {
 		if err := a.errGroup.Add(faults.From(ErrAugDelIdentifierNotFunc).
 			With(`package path`, a.pkg.PkgPath()).
-			With(`original pos`, it.Start()).
+			With(`original pos`, a.pkg.Position(it.Pos())).
 			With(`augmenter pos`, a.pkg.Position(d.Pos())).
 			With(`identifier`, it.Ident)); err != nil {
 			return false, err
@@ -111,7 +111,7 @@ func (a *augDel) tryDelVar(it *astTools.IdentIteratorValue) (bool, error) {
 	if it.ValueSpec == nil {
 		if err := a.errGroup.Add(faults.From(ErrAugDelIdentifierNotValue).
 			With(`package path`, a.pkg.PkgPath()).
-			With(`original pos`, it.Start()).
+			With(`original pos`, a.pkg.Position(it.Pos())).
 			With(`augmenter pos`, a.pkg.Position(v.Pos())).
 			With(`identifier`, it.Ident)); err != nil {
 			return false, err
@@ -133,7 +133,7 @@ func (a *augDel) tryDelType(it *astTools.IdentIteratorValue) (bool, error) {
 	if it.TypeSpec == nil {
 		if err := a.errGroup.Add(faults.From(ErrAugDelIdentifierNotType).
 			With(`package path`, a.pkg.PkgPath()).
-			With(`original pos`, it.Start()).
+			With(`original pos`, a.pkg.Position(it.Pos())).
 			With(`augmenter pos`, a.pkg.Position(t.Pos())).
 			With(`identifier`, it.Ident)); err != nil {
 			return false, err
@@ -145,7 +145,7 @@ func (a *augDel) tryDelType(it *astTools.IdentIteratorValue) (bool, error) {
 		if itInter {
 			if err := a.errGroup.Add(faults.From(ErrAugDelIdentifierNotStruct).
 				With(`package path`, a.pkg.PkgPath()).
-				With(`original pos`, it.Start()).
+				With(`original pos`, a.pkg.Position(it.Pos())).
 				With(`augmenter pos`, a.pkg.Position(t.Pos())).
 				With(`identifier`, it.Ident)); err != nil {
 				return false, err
@@ -153,7 +153,7 @@ func (a *augDel) tryDelType(it *astTools.IdentIteratorValue) (bool, error) {
 		} else {
 			if err := a.errGroup.Add(faults.From(ErrAugDelIdentifierNotInterface).
 				With(`package path`, a.pkg.PkgPath()).
-				With(`original pos`, it.Start()).
+				With(`original pos`, a.pkg.Position(it.Pos())).
 				With(`augmenter pos`, a.pkg.Position(t.Pos())).
 				With(`identifier`, it.Ident)); err != nil {
 				return false, err
@@ -174,7 +174,7 @@ func (a *augDel) tryDelFields(it *astTools.IdentIteratorValue) (bool, error) {
 	if !ok {
 		if err := a.errGroup.Add(faults.From(ErrAugDelIdentifierNotField).
 			With(`package path`, a.pkg.PkgPath()).
-			With(`original pos`, it.Start()).
+			With(`original pos`, a.pkg.Position(it.Pos())).
 			With(`augmenter pos`, a.pkg.Position(fs.Pos())).
 			With(`identifier`, it.Ident)); err != nil {
 			return false, err
@@ -212,7 +212,7 @@ func (a *augDel) tryDelMethods(it *astTools.IdentIteratorValue) (bool, error) {
 	if !ok {
 		if err := a.errGroup.Add(faults.From(ErrAugDelIdentifierNotMethod).
 			With(`package path`, a.pkg.PkgPath()).
-			With(`original pos`, it.Start()).
+			With(`original pos`, a.pkg.Position(it.Pos())).
 			With(`augmenter pos`, a.pkg.Position(ms.Pos())).
 			With(`identifier`, it.Ident)); err != nil {
 			return false, err

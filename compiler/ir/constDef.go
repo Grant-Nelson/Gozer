@@ -33,8 +33,15 @@ func (n *ConstDef) Pos() token.Pos       { return n.ConstObj.Pos() }
 func (n *ConstDef) Type() types.Type     { return n.ConstObj.Type() }
 func (n *ConstDef) Object() types.Object { return n.ConstObj }
 
+func (n *ConstDef) Ref(refPos token.Pos) *ConstRef {
+	return &ConstRef{
+		RefPos: refPos,
+		Def:    n,
+	}
+}
+
 func (n *ConstDef) String() string {
-	return toString(n.ConstObj) + ` = ` + toString(n.ConstObj.Val())
+	return trimComment(n.Comment) + toString(n.ConstObj) + ` = ` + toString(n.ConstObj.Val())
 }
 
 func (n *ConstDef) ChildCount() int { return len(n.Directives) }

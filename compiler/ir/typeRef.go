@@ -5,16 +5,22 @@ import (
 	"go/types"
 )
 
+// TypeRef is an identifier referencing a type.
 type TypeRef struct {
+	// RefPos is the identifier position for this reference.
 	RefPos token.Pos
 
-	TypeObj *types.TypeName
+	// Def is the definition this reference is referencing.
+	Def *TypeDef
 
+	// TypeArgs are the type arguments to instantiate a generic type.
+	// These are in the same order as in the definition's type object.
+	// If empty then the type was not instantiated or not generic.
 	TypeArgs []types.Type
 
-	// Instance is the instance type for the signature of the function.
+	// Instance is the instance type for the signature of the type.
 	// This includes the type arguments for the reference. For example,
-	// if the declaration is `Foo[T any]`, this reference may be `Foo[int]`.
+	// if the declaration is `Foo[ T any ]`, this reference may be `Foo[ int ]`.
 	Instance types.Type
 }
 
@@ -30,5 +36,5 @@ func (*TypeRef) RefNode()  {}
 
 func (n *TypeRef) Pos() token.Pos       { return n.RefPos }
 func (n *TypeRef) Type() types.Type     { return n.Instance }
-func (n *TypeRef) Object() types.Object { return n.TypeObj }
+func (n *TypeRef) Object() types.Object { return n.Def.TypeObj }
 func (n *TypeRef) String() string       { return toString(n.Instance) }

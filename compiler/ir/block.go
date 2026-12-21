@@ -22,18 +22,20 @@ type Block struct {
 	// A block is invalid when there are no statements.
 	Body []Stmt
 
-	// Prior blocks are blocks that can transition to this block.
-	Prior []*Block
+	// Prior are the predecessor flow control nodes
+	// for a block can transition to this block.
+	Prior []FlowCtrl
 
-	// Follow blocks are blocks that this block can transition to.
-	Follow []*Block
+	// Follow are the successor flow control nodes
+	// that this block can transition to block.
+	Follow []FlowCtrl
 
 	// Params are the parameters that are passed into this block
 	// when it is called and are available inside the block.
 	//
 	// This will not contain any parameters needed for the closure
 	// including any receiver and any type dictionaries.
-	Params []*Param
+	Params []*LocalDef
 }
 
 var (
@@ -46,7 +48,10 @@ func (n *Block) String() string {
 	if len(n.Params) > 0 {
 		parts := make([]string, len(n.Params))
 		for i, p := range n.Params {
-			parts[i] = toString(p)
+			par := toString(p)
+			par, _ = strings.CutPrefix(par, `def `)
+			par, _ = strings.CutPrefix(par, `var `)
+			parts[i] = par
 		}
 		params = strings.Join(parts, `, `)
 	}
