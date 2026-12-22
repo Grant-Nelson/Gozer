@@ -1,6 +1,9 @@
 package blockMerger
 
 import (
+	"fmt"
+
+	"github.com/Grant-Nelson/Gozer/avail/assert"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
@@ -91,9 +94,7 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 		return false
 	}
 	high := len(blk.Body) - 1
-	if high <= 0 {
-		return false
-	}
+	assert.Geq(high, 0)
 
 	// Check that all prior are simple goto jumps and
 	// not a send, receive, call, etc returns.
@@ -117,8 +118,8 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 		phis[local] = phi
 	}
 
-	for i := range blk.Prior {
-		m.mergeReturnPrior(i, ret, phis)
+	for i, flow := range blk.Prior {
+		m.mergeReturnPrior(i, flow.(*ir.GotoBlockStmt), ret, phis)
 	}
 
 	// TODO: Finish
@@ -126,7 +127,7 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 	return true
 }
 
-func (m *blkMerger) mergeReturnPrior(index int, ret *ir.ReturnStmt, phis map[ir.Expr]*ir.PhiExpr) {
+func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt, ret *ir.ReturnStmt, phis map[ir.Expr]*ir.PhiExpr) {
 	ret2 := &ir.ReturnStmt{
 		ReturnPos: ret.ReturnPos,
 		Results:   make([]ir.Expr, len(ret.Results)),
@@ -139,6 +140,11 @@ func (m *blkMerger) mergeReturnPrior(index int, ret *ir.ReturnStmt, phis map[ir.
 			ret2.Results[i] = r
 		}
 	}
+
+	fmt.Printf("replace(in block %d, %s, %s)\n", gotoStmt.From.Index, gotoStmt.String(), ret2.String())
+
+	replaced := ir.Replace(gotoStmt.From, gotoStmt, ret2)
+	assert.True(replaced)
 
 	// TODO: Finish
 

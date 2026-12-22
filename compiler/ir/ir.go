@@ -21,11 +21,19 @@ const (
 	nlStr     = "\n"
 )
 
+func toTrimmedPrefix(t any) string {
+	e := toString(t)
+	e, _ = strings.CutPrefix(e, `global `)
+	e, _ = strings.CutPrefix(e, `def `)
+	e, _ = strings.CutPrefix(e, `var `)
+	return e
+}
+
 func csvString[E any, S ~[]E](s S) string {
 	const sep = `, `
 	elems := make([]string, len(s))
 	for i, elem := range s {
-		elems[i] = toString(elem)
+		elems[i] = toTrimmedPrefix(elem)
 	}
 	return strings.Join(elems, sep)
 }
@@ -33,7 +41,7 @@ func csvString[E any, S ~[]E](s S) string {
 func linesString[E any, S ~[]E](s S) string {
 	elems := make([]string, len(s))
 	for i, elem := range s {
-		elems[i] = indentStr + indentInner(toString(elem))
+		elems[i] = indentStr + indentInner(toTrimmedPrefix(elem))
 	}
 	return strings.Join(elems, nlStr)
 }
@@ -106,10 +114,20 @@ func trimComment(c string) string {
 	return `# ` + c + "\n"
 }
 
-func cmpPos[T interface{ Pos() token.Pos }](a, b T) int {
+func CmpPos[T interface{ Pos() token.Pos }](a, b T) int {
 	return cmp.Compare(a.Pos(), b.Pos())
 }
 
-func posMatch[T interface{ Pos() token.Pos }](p token.Pos) func(a T) bool {
+func PosMatch[T interface{ Pos() token.Pos }](p token.Pos) func(a T) bool {
 	return func(a T) bool { return p == a.Pos() }
+}
+
+func Replace[T0, T1, T2 NodeConstraint](root T0, target T1, replacement T2) bool {
+	for w := range Walk(root) {
+		if w.Get() == target {
+			w.Set(replacement)
+			return true
+		}
+	}
+	return false
 }

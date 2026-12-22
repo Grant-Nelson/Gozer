@@ -1,6 +1,9 @@
 package ir
 
-import "go/token"
+import (
+	"fmt"
+	"go/token"
+)
 
 // GotoBlockStmt is a flow control statement for a goto jump to another block.
 // This is unique to IR and not a mirror of an AST node.
@@ -30,11 +33,22 @@ func (*GotoBlockStmt) StmtNode()     {}
 func (*GotoBlockStmt) FlowCtrlNode() {}
 
 func (n *GotoBlockStmt) Pos() token.Pos  { return n.SrcPos }
-func (n *GotoBlockStmt) String() string  { return `goto(` + toString(n.To) + `)` }
 func (n *GotoBlockStmt) ChildCount() int { return 1 }
 
 func (n *GotoBlockStmt) Children(yield ChildYield) {
 	_ = YieldNode(&n.To, yield)
+}
+
+func (n *GotoBlockStmt) String() string {
+	toBlk := `<nil>`
+	if n.To != nil {
+		toBlk = fmt.Sprintf(`%d`, n.To.Index)
+	}
+	args := ``
+	if len(n.Args) > 0 {
+		args = ` (` + csvString(n.Args) + `)`
+	}
+	return fmt.Sprintf(`goto %s%s`, toBlk, args)
 }
 
 func NewGotoBlockStmt(pos token.Pos, from, to *Block, args ...Expr) *GotoBlockStmt {

@@ -3,7 +3,6 @@ package ir
 import (
 	"fmt"
 	"go/token"
-	"strings"
 )
 
 // Block represents a statement block defining a set of statements.
@@ -44,24 +43,14 @@ var (
 )
 
 func (n *Block) String() string {
-	var params, hint, tail string
-	if len(n.Params) > 0 {
-		parts := make([]string, len(n.Params))
-		for i, p := range n.Params {
-			par := toString(p)
-			par, _ = strings.CutPrefix(par, `def `)
-			par, _ = strings.CutPrefix(par, `var `)
-			parts[i] = par
-		}
-		params = strings.Join(parts, `, `)
-	}
+	var hint, tail string
 	if len(n.Hint) > 0 {
 		hint = `<` + n.Hint + `> `
 	}
 	if len(n.Body) > 0 {
 		tail = nlStr + linesString(n.Body) + nlStr
 	}
-	return fmt.Sprintf("block %d (%s)%s{%s}", n.Index, params, hint, tail)
+	return fmt.Sprintf("block %d (%s)%s{%s}", n.Index, csvString(n.Params), hint, tail)
 }
 
 func (n *Block) Pos() token.Pos {
