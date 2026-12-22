@@ -31,6 +31,6 @@ func (n *ReturnStmt) String() string {
 
 func (n *ReturnStmt) ChildCount() int { return len(n.Results) }
 
-func (n *ReturnStmt) Children(yield func(Node) bool) {
+func (n *ReturnStmt) Children(yield ChildYield) {
 	_ = YieldSlice(n.Results, yield)
 }

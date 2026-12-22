@@ -30,7 +30,7 @@ func (n *KeyValueExpr) String() string {
 
 func (n *KeyValueExpr) ChildCount() int { return 2 }
 
-func (n *KeyValueExpr) Children(yield func(Node) bool) {
-	_ = YieldNode(n.Key, yield) &&
-		YieldNode(n.Value, yield)
+func (n *KeyValueExpr) Children(yield ChildYield) {
+	_ = YieldNode(&n.Key, yield) &&
+		YieldNode(&n.Value, yield)
 }

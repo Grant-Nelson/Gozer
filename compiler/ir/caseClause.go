@@ -38,8 +38,9 @@ func (n *CaseClause) String() string {
 }
 
 func (n *CaseClause) ChildCount() int { return len(n.List) + len(n.Body) }
-func (n *CaseClause) Children(yield func(Node) bool) {
-	_ = YieldSlice(n.List, yield) && YieldSlice(n.Body, yield)
+func (n *CaseClause) Children(yield ChildYield) {
+	_ = YieldSlice(n.List, yield) &&
+		YieldSlice(n.Body, yield)
 }
 
 // IsDefault indicates if this is the default case for the switch.

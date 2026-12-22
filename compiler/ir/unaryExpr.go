@@ -50,6 +50,6 @@ func (n *UnaryExpr) String() string {
 
 func (n *UnaryExpr) ChildCount() int { return 1 }
 
-func (n *UnaryExpr) Children(yield func(Node) bool) {
-	_ = YieldNode(n.X, yield)
+func (n *UnaryExpr) Children(yield ChildYield) {
+	_ = YieldNode(&n.X, yield)
 }

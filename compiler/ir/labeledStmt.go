@@ -40,4 +40,6 @@ func (n *LabeledStmt) String() string {
 
 func (n *LabeledStmt) ChildCount() int { return 1 }
 
-func (n *LabeledStmt) Children(yield func(Node) bool) { _ = YieldNode(n.Stmt, yield) }
+func (n *LabeledStmt) Children(yield ChildYield) {
+	_ = YieldNode(&n.Stmt, yield)
+}

@@ -41,10 +41,10 @@ func (n *ForStmt) String() string {
 
 func (n *ForStmt) ChildCount() int { return 3 + len(n.Body) }
 
-func (n *ForStmt) Children(yield func(Node) bool) {
-	_ = YieldNode(n.Init, yield) &&
-		YieldNode(n.Cond, yield) &&
-		YieldNode(n.Post, yield) &&
+func (n *ForStmt) Children(yield ChildYield) {
+	_ = YieldNode(&n.Init, yield) &&
+		YieldNode(&n.Cond, yield) &&
+		YieldNode(&n.Post, yield) &&
 		YieldSlice(n.Body, yield)
 }
 

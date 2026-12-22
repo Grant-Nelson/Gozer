@@ -66,11 +66,14 @@ func (p *Package) String() string {
 }
 
 func (p *Package) ChildCount() int {
-	return len(p.Directives) + len(p.Types) +
-		len(p.Consts) + len(p.Vars) + len(p.Funcs)
+	return len(p.Directives) +
+		len(p.Types) +
+		len(p.Consts) +
+		len(p.Vars) +
+		len(p.Funcs)
 }
 
-func (p *Package) Children(yield func(Node) bool) {
+func (p *Package) Children(yield ChildYield) {
 	_ = YieldSlice(p.Directives, yield) &&
 		YieldSlice(p.Types, yield) &&
 		YieldSlice(p.Consts, yield) &&

@@ -31,7 +31,7 @@ func (n *StmtListStmt) String() string {
 
 func (n *StmtListStmt) ChildCount() int { return len(n.List) }
 
-func (n *StmtListStmt) Children(yield func(Node) bool) {
+func (n *StmtListStmt) Children(yield ChildYield) {
 	_ = YieldSlice(n.List, yield)
 }
 

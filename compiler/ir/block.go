@@ -72,7 +72,7 @@ func (n *Block) Pos() token.Pos {
 }
 
 func (n *Block) ChildCount() int { return len(n.Body) }
-func (n *Block) Children(yield func(Node) bool) {
+func (n *Block) Children(yield ChildYield) {
 	_ = YieldSlice(n.Body, yield)
 }
 

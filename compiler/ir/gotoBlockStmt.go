@@ -33,7 +33,9 @@ func (n *GotoBlockStmt) Pos() token.Pos  { return n.SrcPos }
 func (n *GotoBlockStmt) String() string  { return `goto(` + toString(n.To) + `)` }
 func (n *GotoBlockStmt) ChildCount() int { return 1 }
 
-func (n *GotoBlockStmt) Children(yield func(Node) bool) { _ = YieldNode(n.To, yield) }
+func (n *GotoBlockStmt) Children(yield ChildYield) {
+	_ = YieldNode(&n.To, yield)
+}
 
 func NewGotoBlockStmt(pos token.Pos, from, to *Block, args ...Expr) *GotoBlockStmt {
 	return &GotoBlockStmt{

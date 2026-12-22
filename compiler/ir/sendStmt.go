@@ -34,7 +34,7 @@ func (n *SendStmt) String() string {
 
 func (n *SendStmt) ChildCount() int { return 2 }
 
-func (n *SendStmt) Children(yield func(Node) bool) {
-	_ = YieldNode(n.Chan, yield) &&
-		YieldNode(n.Value, yield)
+func (n *SendStmt) Children(yield ChildYield) {
+	_ = YieldNode(&n.Chan, yield) &&
+		YieldNode(&n.Value, yield)
 }

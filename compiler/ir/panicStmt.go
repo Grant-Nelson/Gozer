@@ -24,6 +24,6 @@ func (n *PanicStmt) Pos() token.Pos  { return n.PanicPos }
 func (n *PanicStmt) String() string  { return `panic ` + toString(n.Value) }
 func (n *PanicStmt) ChildCount() int { return 1 }
 
-func (n *PanicStmt) Children(yield func(Node) bool) {
-	_ = YieldNode(n.Value, yield)
+func (n *PanicStmt) Children(yield ChildYield) {
+	_ = YieldNode(&n.Value, yield)
 }

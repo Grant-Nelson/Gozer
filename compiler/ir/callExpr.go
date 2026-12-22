@@ -50,8 +50,8 @@ func (n *CallExpr) String() string {
 }
 
 func (n *CallExpr) ChildCount() int { return 2 + len(n.Args) }
-func (n *CallExpr) Children(yield func(Node) bool) {
-	_ = YieldNode(n.Fun, yield) &&
+func (n *CallExpr) Children(yield ChildYield) {
+	_ = YieldNode(&n.Fun, yield) &&
 		YieldSlice(n.Args, yield) &&
-		YieldNode(n.Follow, yield)
+		YieldNode(&n.Follow, yield)
 }

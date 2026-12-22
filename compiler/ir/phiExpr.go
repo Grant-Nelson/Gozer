@@ -39,9 +39,7 @@ func (n *PhiExpr) Pos() token.Pos   { return n.PhiPos }
 func (n *PhiExpr) Type() types.Type { return n.ResultType }
 func (n *PhiExpr) String() string   { return `Φ{` + csvString(n.Values) + `}` }
 
-func (n *PhiExpr) ChildCount() int { return 2 }
-func (n *PhiExpr) Children(yield func(Node) bool) {
-	for _, v := range n.Values {
-		_ = YieldNode(v, yield)
-	}
+func (n *PhiExpr) ChildCount() int { return len(n.Values) }
+func (n *PhiExpr) Children(yield ChildYield) {
+	_ = YieldSlice(n.Values, yield)
 }

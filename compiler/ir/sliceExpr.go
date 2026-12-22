@@ -63,9 +63,9 @@ func (n *SliceExpr) String() string {
 
 func (n *SliceExpr) ChildCount() int { return 4 }
 
-func (n *SliceExpr) Children(yield func(Node) bool) {
-	_ = YieldNode(n.X, yield) &&
-		YieldNode(n.Low, yield) &&
-		YieldNode(n.High, yield) &&
-		YieldNode(n.Max, yield)
+func (n *SliceExpr) Children(yield ChildYield) {
+	_ = YieldNode(&n.X, yield) &&
+		YieldNode(&n.Low, yield) &&
+		YieldNode(&n.High, yield) &&
+		YieldNode(&n.Max, yield)
 }

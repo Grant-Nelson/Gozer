@@ -50,9 +50,9 @@ func (n *RangeStmt) String() string {
 
 func (n *RangeStmt) ChildCount() int { return 3 + len(n.Body) }
 
-func (n *RangeStmt) Children(yield func(Node) bool) {
-	_ = YieldNode(n.Key, yield) &&
-		YieldNode(n.Value, yield) &&
-		YieldNode(n.X, yield) &&
+func (n *RangeStmt) Children(yield ChildYield) {
+	_ = YieldNode(&n.Key, yield) &&
+		YieldNode(&n.Value, yield) &&
+		YieldNode(&n.X, yield) &&
 		YieldSlice(n.Body, yield)
 }

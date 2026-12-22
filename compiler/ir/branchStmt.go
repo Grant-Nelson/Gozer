@@ -46,6 +46,6 @@ func (n *BranchStmt) String() string {
 }
 
 func (n *BranchStmt) ChildCount() int { return 1 }
-func (n *BranchStmt) Children(yield func(Node) bool) {
-	_ = YieldNode(n.Label, yield)
+func (n *BranchStmt) Children(yield ChildYield) {
+	_ = YieldNode(&n.Label, yield)
 }

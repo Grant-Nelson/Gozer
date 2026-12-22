@@ -59,7 +59,7 @@ func (n *TypeDef) String() string {
 	return comment + result + tail
 }
 
-func (n *TypeDef) Children(yield func(Node) bool) {
+func (n *TypeDef) Children(yield ChildYield) {
 	_ = YieldSlice(n.Directives, yield) &&
 		YieldSlice(n.Methods, yield)
 }

@@ -151,7 +151,7 @@ func (fn *FuncDef) String() string {
 }
 
 func (fn *FuncDef) ChildCount() int { return 1 + len(fn.Directives) + len(fn.AnonFuncs) }
-func (fn *FuncDef) Children(yield func(Node) bool) {
+func (fn *FuncDef) Children(yield ChildYield) {
 	_ = YieldSlice(fn.Directives, yield) &&
 		YieldSlice(fn.Blocks, yield) &&
 		YieldSlice(fn.AnonFuncs, yield)

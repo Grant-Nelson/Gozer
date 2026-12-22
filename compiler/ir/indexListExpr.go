@@ -40,7 +40,7 @@ func (n *IndexListExpr) String() string {
 
 func (n *IndexListExpr) ChildCount() int { return 2 }
 
-func (n *IndexListExpr) Children(yield func(Node) bool) {
-	_ = YieldNode(n.X, yield) &&
+func (n *IndexListExpr) Children(yield ChildYield) {
+	_ = YieldNode(&n.X, yield) &&
 		YieldSlice(n.Indices, yield)
 }

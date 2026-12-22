@@ -65,6 +65,6 @@ func (n *GlobalDef) String() string {
 
 func (n *GlobalDef) ChildCount() int { return len(n.Directives) }
 
-func (n *GlobalDef) Children(yield func(Node) bool) {
+func (n *GlobalDef) Children(yield ChildYield) {
 	_ = YieldSlice(n.Directives, yield)
 }

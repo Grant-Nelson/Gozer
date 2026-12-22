@@ -42,6 +42,7 @@ func (n *BinaryExpr) String() string {
 }
 
 func (n *BinaryExpr) ChildCount() int { return 2 }
-func (n *BinaryExpr) Children(yield func(Node) bool) {
-	_ = YieldNode(n.X, yield) && YieldNode(n.Y, yield)
+func (n *BinaryExpr) Children(yield ChildYield) {
+	_ = YieldNode(&n.X, yield) &&
+		YieldNode(&n.Y, yield)
 }
