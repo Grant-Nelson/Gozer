@@ -1,8 +1,6 @@
 package blockMerger
 
 import (
-	"fmt"
-
 	"github.com/Grant-Nelson/Gozer/avail/assert"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
@@ -88,9 +86,10 @@ func (m *blkMerger) mergeSimpleReturns(fn *ir.FuncDef) bool {
 }
 
 func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
-	if len(blk.Prior) <= 1 {
-		// If this only has one and it is possible to be merged then
+	if len(blk.Prior) <= 1 || len(blk.Follow) > 0 {
+		// If this only has one prior and it is possible to be merged then
 		// it will be handled by a single follow jump.
+		// If this has any follows, it can't end in a return.
 		return false
 	}
 	high := len(blk.Body) - 1
@@ -109,45 +108,54 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 		return false
 	}
 
-	phis := map[ir.Expr]*ir.PhiExpr{}
+	phis := []*ir.PhiExpr{}
+	phiMap := map[ir.Expr]*ir.PhiExpr{}
 	for _, s := range blk.Body[:high] {
 		phi, local, ok := isInstForExpr[*ir.PhiExpr](s)
 		if !ok {
 			return false
 		}
-		phis[local] = phi
+		phis = append(phis, phi)
+		phiMap[local] = phi
 	}
 
 	for i, flow := range blk.Prior {
-		m.mergeReturnPrior(i, flow.(*ir.GotoBlockStmt), ret, phis)
+		m.mergeReturnPrior(i, flow.(*ir.GotoBlockStmt), ret, phis, phiMap)
 	}
 
-	// TODO: Finish
-
+	// Remove the block from the function.
+	blk.Prior = nil
+	assert.True(fn.Remove(blk))
 	return true
 }
 
-func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt, ret *ir.ReturnStmt, phis map[ir.Expr]*ir.PhiExpr) {
+func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt,
+	ret *ir.ReturnStmt, phis []*ir.PhiExpr, phiMap map[ir.Expr]*ir.PhiExpr) {
 	ret2 := &ir.ReturnStmt{
 		ReturnPos: ret.ReturnPos,
 		Results:   make([]ir.Expr, len(ret.Results)),
 	}
 
+	// TODO: Need to ensure that the phi are used in the correct order since
+	//       a return like `return x, y` may require `y` to be calculated
+	//       before `x` or opposite order, so we need to match the phi order.
+	_ = phis
+
 	for i, r := range ret.Results {
-		if phi, ok := phis[r]; ok {
+		if phi, ok := phiMap[r]; ok {
 			ret2.Results[i] = phi.Values[index]
 		} else {
 			ret2.Results[i] = r
 		}
 	}
 
-	fmt.Printf("replace(in block %d, %s, %s)\n", gotoStmt.From.Index, gotoStmt.String(), ret2.String())
-
-	replaced := ir.Replace(gotoStmt.From, gotoStmt, ret2)
+	// Replace the goto with the new return
+	fromBlk := gotoStmt.From
+	replaced := ir.Replace(fromBlk, gotoStmt, ret2)
 	assert.True(replaced)
 
-	// TODO: Finish
-
+	// Remove the goto from the follow list.
+	assert.True(fromBlk.RemoveFollow(gotoStmt))
 }
 
 func isInstForExpr[T ir.Expr](s ir.Stmt) (T, *ir.LocalDef, bool) {

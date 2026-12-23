@@ -3,6 +3,9 @@ package ir
 import (
 	"fmt"
 	"go/token"
+	"slices"
+
+	"github.com/Grant-Nelson/Gozer/avail/predicate"
 )
 
 // Block represents a statement block defining a set of statements.
@@ -71,4 +74,13 @@ func (n *Block) LastStmt() Stmt {
 		return n.Body[max]
 	}
 	return nil
+}
+
+func (n *Block) RemoveFollow(flowCtrl FlowCtrl) bool {
+	index := slices.IndexFunc(n.Follow, predicate.Equal(flowCtrl))
+	if index < 0 {
+		return false
+	}
+	n.Follow = slices.Delete(n.Follow, index, index+1)
+	return true
 }

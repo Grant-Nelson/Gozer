@@ -82,6 +82,7 @@ func (a *sliceAccessor[T, P]) Get() Node {
 func (a *sliceAccessor[T, P]) Set(n Node) {
 	if t, ok := n.(T); ok {
 		a.s[a.i] = t
+		return
 	}
 	panic(faults.New(`failed to set a slice field via a walk: wrong type`).
 		WithTypeFor[T](`element type`).

@@ -3,7 +3,10 @@ package ir
 import (
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
+
+	"github.com/Grant-Nelson/Gozer/avail/predicate"
 )
 
 // FuncDef represents a named function declaration.
@@ -170,4 +173,16 @@ func (fn *FuncDef) NewBlock(hint string, body []Stmt, params []*LocalDef) *Block
 	}
 	fn.Blocks = append(fn.Blocks, b)
 	return b
+}
+
+func (fn *FuncDef) Remove(blk *Block) bool {
+	index := slices.IndexFunc(fn.Blocks, predicate.Equal(blk))
+	if index < 0 {
+		return false
+	}
+	fn.Blocks = slices.Delete(fn.Blocks, index, index+1)
+	for i := index; i < len(fn.Blocks); i++ {
+		fn.Blocks[i].Index = i
+	}
+	return true
 }

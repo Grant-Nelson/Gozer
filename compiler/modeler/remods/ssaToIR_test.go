@@ -128,11 +128,15 @@ func TestConverter_EmptyFunc(t *testing.T) {
 	).remodel().irCheck(
 		`package{`,
 		`  Name: t`,
+		`  Vars:`,
+		`    init$guard bool`,
 		`  Funcs:`,
 		`    func $.foo () {`,
 		`      block 0 ()<entry> {`,
 		`        return`,
 		`      }`,
+		`    }`,
+		`    func $.init () {`,
 		`    }`,
 		`}`,
 	)
