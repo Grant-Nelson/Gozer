@@ -122,10 +122,14 @@ func PosMatch[T interface{ Pos() token.Pos }](p token.Pos) func(a T) bool {
 	return func(a T) bool { return p == a.Pos() }
 }
 
-func Replace[T0, T1, T2 NodeConstraint](root T0, target T1, replacement T2) bool {
+func Replace[T0, T1 NodeConstraint, T2 Node](root T0, target T1, replacements ...T2) bool {
 	for w := range Walk(root) {
 		if w.Get() == target {
-			w.Set(replacement)
+			rs := make([]Node, len(replacements))
+			for i, r := range replacements {
+				rs[i] = r
+			}
+			w.Set(rs...)
 			return true
 		}
 	}

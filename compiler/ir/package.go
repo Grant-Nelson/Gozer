@@ -74,11 +74,11 @@ func (p *Package) ChildCount() int {
 }
 
 func (p *Package) Children(yield ChildYield) {
-	_ = YieldSlice(p.Directives, yield) &&
-		YieldSlice(p.Types, yield) &&
-		YieldSlice(p.Consts, yield) &&
-		YieldSlice(p.Vars, yield) &&
-		YieldSlice(p.Funcs, yield)
+	_ = YieldSlice(&p.Directives, yield) &&
+		YieldSlice(&p.Types, yield) &&
+		YieldSlice(&p.Consts, yield) &&
+		YieldSlice(&p.Vars, yield) &&
+		YieldSlice(&p.Funcs, yield)
 }
 
 func (p *Package) FindFunc(name string) *FuncDef {

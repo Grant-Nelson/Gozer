@@ -37,7 +37,7 @@ func (n *CommClause) String() string {
 func (n *CommClause) ChildCount() int { return 1 + len(n.Body) }
 func (n *CommClause) Children(yield ChildYield) {
 	_ = YieldNode(&n.Comm, yield) &&
-		YieldSlice(n.Body, yield)
+		YieldSlice(&n.Body, yield)
 }
 
 // IsDefault indicates if this is the default case for the switch.

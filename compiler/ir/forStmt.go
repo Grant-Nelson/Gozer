@@ -45,7 +45,7 @@ func (n *ForStmt) Children(yield ChildYield) {
 	_ = YieldNode(&n.Init, yield) &&
 		YieldNode(&n.Cond, yield) &&
 		YieldNode(&n.Post, yield) &&
-		YieldSlice(n.Body, yield)
+		YieldSlice(&n.Body, yield)
 }
 
 func (n *ForStmt) IsWhile() bool {

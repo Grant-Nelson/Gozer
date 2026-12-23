@@ -7,6 +7,9 @@ type SendStmt struct {
 	// ArrowPos is the position of "<-"
 	ArrowPos token.Pos
 
+	// FromBlock is the pointer to the block this send is part of.
+	FromBlock *Block
+
 	// Chan is the expression for the channel to send to.
 	Chan Expr
 
@@ -26,15 +29,16 @@ var (
 func (*SendStmt) StmtNode()     {}
 func (*SendStmt) FlowCtrlNode() {}
 
-func (n *SendStmt) Pos() token.Pos { return n.ArrowPos }
-
-func (n *SendStmt) String() string {
-	return toString(n.Chan) + `<-` + toString(n.Value)
-}
-
-func (n *SendStmt) ChildCount() int { return 2 }
+func (n *SendStmt) Pos() token.Pos     { return n.ArrowPos }
+func (n *SendStmt) From() *Block       { return n.FromBlock }
+func (n *SendStmt) SetFrom(blk *Block) { n.FromBlock = blk }
+func (n *SendStmt) ChildCount() int    { return 2 }
 
 func (n *SendStmt) Children(yield ChildYield) {
 	_ = YieldNode(&n.Chan, yield) &&
 		YieldNode(&n.Value, yield)
+}
+
+func (n *SendStmt) String() string {
+	return toString(n.Chan) + `<-` + toString(n.Value)
 }

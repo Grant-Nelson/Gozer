@@ -24,5 +24,5 @@ func (n *SelectStmt) String() string {
 func (n *SelectStmt) ChildCount() int { return len(n.Body) }
 
 func (n *SelectStmt) Children(yield ChildYield) {
-	_ = YieldSlice(n.Body, yield)
+	_ = YieldSlice(&n.Body, yield)
 }

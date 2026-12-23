@@ -28,5 +28,5 @@ func (n *SwitchStmt) ChildCount() int { return 2 + len(n.Body) }
 func (n *SwitchStmt) Children(yield ChildYield) {
 	_ = YieldNode(&n.Init, yield) &&
 		YieldNode(&n.Tag, yield) &&
-		YieldSlice(n.Body, yield)
+		YieldSlice(&n.Body, yield)
 }

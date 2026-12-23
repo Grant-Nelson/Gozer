@@ -46,5 +46,5 @@ func (n *ConstDef) String() string {
 
 func (n *ConstDef) ChildCount() int { return len(n.Directives) }
 func (n *ConstDef) Children(yield ChildYield) {
-	_ = YieldSlice(n.Directives, yield)
+	_ = YieldSlice(&n.Directives, yield)
 }

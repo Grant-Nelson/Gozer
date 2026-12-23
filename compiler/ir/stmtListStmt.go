@@ -32,7 +32,7 @@ func (n *StmtListStmt) String() string {
 func (n *StmtListStmt) ChildCount() int { return len(n.List) }
 
 func (n *StmtListStmt) Children(yield ChildYield) {
-	_ = YieldSlice(n.List, yield)
+	_ = YieldSlice(&n.List, yield)
 }
 
 func (n *StmtListStmt) Add[T interface {

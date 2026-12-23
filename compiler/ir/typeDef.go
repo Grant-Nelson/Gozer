@@ -60,6 +60,6 @@ func (n *TypeDef) String() string {
 }
 
 func (n *TypeDef) Children(yield ChildYield) {
-	_ = YieldSlice(n.Directives, yield) &&
-		YieldSlice(n.Methods, yield)
+	_ = YieldSlice(&n.Directives, yield) &&
+		YieldSlice(&n.Methods, yield)
 }

@@ -82,6 +82,6 @@ func (n *LocalDef) String() string {
 func (n *LocalDef) ChildCount() int { return 1 + len(n.Directives) }
 
 func (n *LocalDef) Children(yield ChildYield) {
-	_ = YieldSlice(n.Directives, yield) &&
+	_ = YieldSlice(&n.Directives, yield) &&
 		YieldNode(&n.Value, yield)
 }

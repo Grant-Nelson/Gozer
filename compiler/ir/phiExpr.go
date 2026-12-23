@@ -41,5 +41,5 @@ func (n *PhiExpr) String() string   { return `Φ{` + csvString(n.Values) + `}` }
 
 func (n *PhiExpr) ChildCount() int { return len(n.Values) }
 func (n *PhiExpr) Children(yield ChildYield) {
-	_ = YieldSlice(n.Values, yield)
+	_ = YieldSlice(&n.Values, yield)
 }

@@ -54,5 +54,5 @@ func (n *RangeStmt) Children(yield ChildYield) {
 	_ = YieldNode(&n.Key, yield) &&
 		YieldNode(&n.Value, yield) &&
 		YieldNode(&n.X, yield) &&
-		YieldSlice(n.Body, yield)
+		YieldSlice(&n.Body, yield)
 }

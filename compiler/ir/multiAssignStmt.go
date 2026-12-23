@@ -32,6 +32,6 @@ func (n *MultiAssignStmt) String() string {
 func (n *MultiAssignStmt) ChildCount() int { return len(n.Lhs) + len(n.Rhs) }
 
 func (n *MultiAssignStmt) Children(yield ChildYield) {
-	_ = YieldSlice(n.Lhs, yield) &&
-		YieldSlice(n.Rhs, yield)
+	_ = YieldSlice(&n.Lhs, yield) &&
+		YieldSlice(&n.Rhs, yield)
 }

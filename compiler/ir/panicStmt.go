@@ -7,6 +7,9 @@ type PanicStmt struct {
 	// PanicPos is the position of "panic" keyword.
 	PanicPos token.Pos
 
+	// FromBlock is the pointer to the block this panic is part of.
+	FromBlock *Block
+
 	// Value of the panic.
 	Value Expr
 }
@@ -20,9 +23,11 @@ var (
 func (*PanicStmt) StmtNode()     {}
 func (*PanicStmt) FlowCtrlNode() {}
 
-func (n *PanicStmt) Pos() token.Pos  { return n.PanicPos }
-func (n *PanicStmt) String() string  { return `panic ` + toString(n.Value) }
-func (n *PanicStmt) ChildCount() int { return 1 }
+func (n *PanicStmt) Pos() token.Pos     { return n.PanicPos }
+func (n *PanicStmt) String() string     { return `panic ` + toString(n.Value) }
+func (n *PanicStmt) From() *Block       { return n.FromBlock }
+func (n *PanicStmt) SetFrom(blk *Block) { n.FromBlock = blk }
+func (n *PanicStmt) ChildCount() int    { return 1 }
 
 func (n *PanicStmt) Children(yield ChildYield) {
 	_ = YieldNode(&n.Value, yield)

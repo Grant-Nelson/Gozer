@@ -9,6 +9,9 @@ import (
 
 // BranchStmt is a node that represents a break, continue, goto,
 // or fallthrough statement.
+//
+// This is not a control flow statement because it should only be
+// used within a specific block when reconstructing the target language.
 type BranchStmt struct {
 	// TokPos is the position of token for the branch kind.
 	TokPos token.Pos
@@ -21,15 +24,13 @@ type BranchStmt struct {
 }
 
 var (
-	_ Stmt     = (*BranchStmt)(nil)
-	_ Ref      = (*BranchStmt)(nil)
-	_ FlowCtrl = (*BranchStmt)(nil)
-	_ Parent   = (*BranchStmt)(nil)
+	_ Stmt   = (*BranchStmt)(nil)
+	_ Ref    = (*BranchStmt)(nil)
+	_ Parent = (*BranchStmt)(nil)
 )
 
-func (*BranchStmt) StmtNode()     {}
-func (*BranchStmt) RefNode()      {}
-func (*BranchStmt) FlowCtrlNode() {}
+func (*BranchStmt) StmtNode() {}
+func (*BranchStmt) RefNode()  {}
 
 func (n *BranchStmt) Pos() token.Pos       { return n.TokPos }
 func (n *BranchStmt) Object() types.Object { return n.Label }

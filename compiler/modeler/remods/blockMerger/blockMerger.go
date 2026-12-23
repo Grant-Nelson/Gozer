@@ -64,8 +64,7 @@ func (m *blkMerger) remodelFunc(fn *ir.FuncDef) {
 	change := true
 	for change {
 		change = m.mergeSimpleReturns(fn)
-		// TODO: Add a single follow jump merger
-
+		change = m.mergeSingleGoto(fn) || change
 		// Add more merges here
 	}
 }
@@ -131,8 +130,10 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 
 func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt,
 	ret *ir.ReturnStmt, phis []*ir.PhiExpr, phiMap map[ir.Expr]*ir.PhiExpr) {
+	fromBlk := gotoStmt.From()
 	ret2 := &ir.ReturnStmt{
 		ReturnPos: ret.ReturnPos,
+		FromBlock: fromBlk,
 		Results:   make([]ir.Expr, len(ret.Results)),
 	}
 
@@ -150,7 +151,6 @@ func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt,
 	}
 
 	// Replace the goto with the new return
-	fromBlk := gotoStmt.From
 	replaced := ir.Replace(fromBlk, gotoStmt, ret2)
 	assert.True(replaced)
 
@@ -165,4 +165,49 @@ func isInstForExpr[T ir.Expr](s ir.Stmt) (T, *ir.LocalDef, bool) {
 	}
 	var zero T
 	return zero, nil, false
+}
+
+func (m *blkMerger) mergeSingleGoto(fn *ir.FuncDef) bool {
+	changed, found := false, true
+	for found {
+		found = false
+		for _, blk := range fn.Blocks {
+			if m.mergeSinglePriorGoto(fn, blk) {
+				found = true
+				changed = true
+				break
+			}
+		}
+	}
+	return changed
+}
+
+func (m *blkMerger) mergeSinglePriorGoto(fn *ir.FuncDef, blk *ir.Block) bool {
+	if len(blk.Prior) != 1 {
+		// May only do this merge if there is one and only one prior.
+		return false
+	}
+
+	gotoStmt, ok := blk.Prior[0].(*ir.GotoBlockStmt)
+	if !ok {
+		// If not a goto, this can not be compressed.
+		return false
+	}
+
+	// Move the other block's body into where the goto is.
+	fromBlk := gotoStmt.From()
+	replaced := ir.Replace(fromBlk, gotoStmt, blk.Body...)
+	assert.True(replaced)
+
+	// Replace the follow list to match the block being removed.
+	fromBlk.Follow = blk.Follow
+	for _, f := range fromBlk.Follow {
+		f.SetFrom(fromBlk)
+	}
+
+	// Remove the block from the function.
+	blk.Follow = nil
+	blk.Prior = nil
+	assert.True(fn.Remove(blk))
+	return true
 }

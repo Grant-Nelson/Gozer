@@ -1,6 +1,8 @@
 package ir
 
 import (
+	"slices"
+
 	"github.com/Grant-Nelson/Gozer/avail/assert"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/iterator"
@@ -27,8 +29,23 @@ type Parent interface {
 }
 
 type ChildAccessor interface {
+	// Get will get the node from the accessor.
+	//
+	// If many nodes are set, this will be the first node set.
+	// If the node was removed, this will return nil.
 	Get() Node
-	Set(n Node)
+
+	// Set will set the node in the parent node.
+	// The set node(s) will not be walked.
+	//
+	// If single, one and only one node may be set, otherwise zero or
+	// more nodes may be set. If multiple nodes are set, the next set
+	// will replace all previously set nodes.
+	Set(ns ...Node)
+
+	// Single indicates if this accessor can set one and only one node.
+	// Returns true if this accessor is for a field, or false for a slice.
+	Single() bool
 }
 
 type ChildYield = func(ChildAccessor) bool
@@ -48,16 +65,27 @@ func (a *fieldAccessor[T, P]) Get() Node {
 	return nil
 }
 
-func (a *fieldAccessor[T, P]) Set(n Node) {
-	if t, ok := n.(T); ok {
-		*(a.p) = t
+func (a *fieldAccessor[T, P]) Set(ns ...Node) {
+	if len(ns) != 1 {
+		panic(faults.New(`failed to set a field via a walk: incorrect number of nodes`).
+			WithTypeFor[T](`field type`).
+			With(`current`, a.Get()).
+			WithTypeOf(`got type`, ns).
+			With(`count`, len(ns)).
+			With(`got`, ns))
 	}
-	panic(faults.New(`failed to set a field via a walk: wrong type`).
-		WithTypeFor[T](`field type`).
-		With(`current`, a.Get()).
-		WithTypeOf(`got type`, n).
-		With(`got`, n))
+	t, ok := ns[0].(T)
+	if !ok {
+		panic(faults.New(`failed to set a field via a walk: wrong type`).
+			WithTypeFor[T](`field type`).
+			With(`current`, a.Get()).
+			WithTypeOf(`got type`, ns).
+			With(`got`, ns))
+	}
+	*(a.p) = t
 }
+
+func (a *fieldAccessor[T, P]) Single() bool { return true }
 
 // YieldNode will call the given yield for a non-nil node.
 // Returns false if yield returns false for this node, otherwise true.
@@ -67,37 +95,61 @@ func YieldNode[T NodeConstraint, P *T](p P, yield ChildYield) bool {
 }
 
 type sliceAccessor[T NodeConstraint, S ~[]T] struct {
-	s S
-	i int
+	ps       *S
+	revIndex int
+	count    int
 }
 
-func (a *sliceAccessor[T, P]) Get() Node {
+func (a *sliceAccessor[T, S]) Get() Node {
+	if a.count == 0 {
+		return nil
+	}
 	var zero T
-	if v := a.s[a.i]; v != zero {
+	s := *a.ps
+	i := len(s) - a.count - a.revIndex
+	if v := s[i]; v != zero {
 		return v
 	}
 	return nil
 }
 
-func (a *sliceAccessor[T, P]) Set(n Node) {
-	if t, ok := n.(T); ok {
-		a.s[a.i] = t
-		return
+func (a *sliceAccessor[T, S]) Set(ns ...Node) {
+	s := *a.ps
+	l := len(s)
+	i := l - a.count - a.revIndex
+	s2 := make(S, len(ns))
+	for i2, n := range ns {
+		t, ok := n.(T)
+		if !ok {
+			panic(faults.New(`failed to set a slice via a walk: wrong type`).
+				WithTypeFor[T](`element type`).
+				With(`current`, a.Get()).
+				With(`index`, i).
+				With(`prior set count`, a.count).
+				With(`param index`, i2).
+				With(`param count`, len(ns)).
+				WithTypeOf(`got type`, n).
+				With(`got`, n))
+		}
+		s2[i2] = t
 	}
-	panic(faults.New(`failed to set a slice field via a walk: wrong type`).
-		WithTypeFor[T](`element type`).
-		With(`current`, a.Get()).
-		With(`index`, a.i).
-		WithTypeOf(`got type`, n).
-		With(`got`, n))
+	*a.ps = slices.Replace(s, i, i+a.count, s2...)
 }
+
+func (a *sliceAccessor[T, S]) Single() bool { return false }
 
 // YieldSlice will call the given yield for all nodes in the given slice.
 // This will not yield nil nodes in the given slice.
 // Returns false if yield returns false for any value, otherwise true.
-func YieldSlice[T NodeConstraint, S ~[]T](s S, yield ChildYield) bool {
+func YieldSlice[T NodeConstraint, S ~[]T](ps *S, yield ChildYield) bool {
+	s := *ps
+	h := len(s) - 1
 	for i := range s {
-		if !yield(&sliceAccessor[T, S]{s: s, i: i}) {
+		if !yield(&sliceAccessor[T, S]{
+			ps:       ps,
+			revIndex: h - i,
+			count:    1,
+		}) {
 			return false
 		}
 	}
@@ -125,7 +177,7 @@ func WalkNodes[T NodeConstraint](roots ...T) iterator.Iterator[Node] {
 func Walk[T NodeConstraint](roots ...T) iterator.Iterator[*WalkStep] {
 	s := stack.New[ChildAccessor]()
 	s.Grow(len(roots))
-	YieldSlice(roots, func(a ChildAccessor) bool {
+	YieldSlice(&roots, func(a ChildAccessor) bool {
 		s.PushOne(a)
 		return true
 	})

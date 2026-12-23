@@ -29,5 +29,5 @@ func (n *TypeLit) String() string {
 func (n *TypeLit) ChildCount() int { return len(n.Values) }
 
 func (n *TypeLit) Children(yield ChildYield) {
-	_ = YieldSlice(n.Values, yield)
+	_ = YieldSlice(&n.Values, yield)
 }
