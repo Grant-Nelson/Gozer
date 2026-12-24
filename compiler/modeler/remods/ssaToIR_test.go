@@ -70,7 +70,7 @@ func (c *ssaToIrChecker) remodel() *ssaToIrChecker {
 	return c
 }
 
-func (c *ssaToIrChecker) irCheck(expected ...string) {
+func (c *ssaToIrChecker) irCheck(expected ...string) *ssaToIrChecker {
 	c.t.Helper()
 	result := c.pkg.Ir.String()
 	result = strings.ReplaceAll(result, `command-line-arguments.`, `$.`)
@@ -79,6 +79,19 @@ func (c *ssaToIrChecker) irCheck(expected ...string) {
 	if diff := cmp.Diff(exp, got); len(diff) > 0 {
 		c.t.Errorf("Unexpected results:\n%s", diff)
 	}
+	return c
+}
+
+func (c *ssaToIrChecker) irCheckFunc(fnName string, expected ...string) *ssaToIrChecker {
+	c.t.Helper()
+	result := c.pkg.Ir.FindFunc(fnName).String()
+	result = strings.ReplaceAll(result, `command-line-arguments.`, `$.`)
+	exp := slices.Collect(strings.Lines(lines(expected...)))
+	got := slices.Collect(strings.Lines(result))
+	if diff := cmp.Diff(exp, got); len(diff) > 0 {
+		c.t.Errorf("Unexpected results:\n%s", diff)
+	}
+	return c
 }
 
 func TestConverter_EmptyFunc_NoBlockMerger(t *testing.T) {
@@ -87,6 +100,7 @@ func TestConverter_EmptyFunc_NoBlockMerger(t *testing.T) {
 		``,
 		`func foo() {}`,
 	)
+	c.disableEmbedding = true
 	c.disableBlockMerging = true
 	c.remodel().irCheck(
 		`package{`,
@@ -160,28 +174,71 @@ func TestConverter_CondFunc(t *testing.T) {
 		`	if cond {`,
 		`		x = b`,
 		`	}`,
+		`	return x`,
+		`}`,
+	).remodel().irCheckFunc(`foo`,
+		`func $.foo (cond bool, a int, b int) int {`,
+		`  block 0 (cond bool, a int, b int)<entry> {`,
+		`    if (ref var cond bool) {`,
+		`      return ref var b int`,
+		`    } else {`,
+		`      return ref var a int`,
+		`    }`,
+		`  }`,
+		`}`,
+	)
+}
+
+func TestConverter_CondFuncWithOp(t *testing.T) {
+	checkFile(t,
+		`package t`,
+		``,
+		`func foo(cond bool, a, b int) int {`,
+		`	x := a`,
+		`	if cond {`,
+		`		x = b`,
+		`	}`,
 		`	return x + 1`,
 		`}`,
-	).remodel().irCheck(
-		`package{`,
-		`  Name: t`,
-		`  Funcs:`,
-		`    func $.foo (cond bool, a int, b int) int {`,
-		`      block 0 (cond bool, a int, b int)<entry> {`,
-		`        if (ref var cond bool) {`, // TODO: Should simplify to a Ternary
-		`          goto(block 1)`,
-		`        } else {`,
-		`          goto(block 2)`,
-		`        }`,
-		`      }`,
-		`      block 1 ()<if.then> {`,
-		`        goto(block 2)`,
-		`      }`,
-		`      block 2 ()<if.done> {`,
-		`        def var t0 int = Φ{0: ref var a int, 1: ref var b int}`,
-		`        return (ref var t0 int) + 1`,
-		`      }`,
+	).remodel().irCheckFunc(`foo`,
+		`func $.foo (cond bool, a int, b int) int {`,
+		`  block 0 (cond bool, a int, b int)<entry> {`,
+		`    if (ref var cond bool) {`,
+		`      goto 1`,
+		`    } else {`,
+		`      goto 1`,
 		`    }`,
+		`  }`,
+		`  block 1 ()<if.done> {`,
+		`    readonly var t0 int = Φ{ref var a int, ref var b int}`,
+		`    readonly var t1 int = (ref var t0 int) + 1`,
+		`    return ref var t1 int`,
+		`  }`,
+		`}`,
+	)
+}
+
+func TestConverter_CondFuncWithTuple(t *testing.T) {
+	checkFile(t,
+		`package t`,
+		``,
+		`func foo(cond bool, a, b int) (int, int) {`,
+		`	x, y := a, b`,
+		`	if cond {`,
+		`		x = b`,
+		`       y = a`,
+		`	}`,
+		`	return x, y`,
+		`}`,
+	).remodel().irCheckFunc(`foo`,
+		`func $.foo (cond bool, a int, b int) (int, int) {`,
+		`  block 0 (cond bool, a int, b int)<entry> {`,
+		`    if (ref var cond bool) {`,
+		`      return ref var t0 int, ref var t1 int`,
+		`    } else {`,
+		`      return ref var t0 int, ref var t1 int`,
+		`    }`,
+		`  }`,
 		`}`,
 	)
 }

@@ -8,6 +8,9 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/binaryOp"
+	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/unaryOp"
 )
 
 // Is determines if the given value is of the given type.
@@ -134,4 +137,35 @@ func Replace[T0, T1 NodeConstraint, T2 Node](root T0, target T1, replacements ..
 		}
 	}
 	return false
+}
+
+// PotentialSideEffectNode indicates if the given node may potentially
+// cause a side effect meaning that the order it is called around other
+// nodes with potential side effects is important. The order must
+// match the source code's order so that the output occurs the same.
+// Side effects include io, assignments (not definitions), and panics.
+func PotentialSideEffectNode(n Node) bool {
+	switch x := n.(type) {
+	// TODO: Add indexing for out-of-bounds (not maps) and more.
+	case nil:
+		return false
+	case *CallExpr:
+		// Calls can contain side effects.
+		return true
+	case *BinaryExpr:
+		// Divide by zeros may panic.
+		return x.Op == binaryOp.Divide ||
+			x.Op == binaryOp.DivideAssign
+	case *SliceExpr:
+		// Slicing can cause an out-of-bounds panic.
+		return true
+	case *UnaryExpr:
+		// A dereference of a nil pointer will panic.
+		return x.Op == unaryOp.Dereference
+	case *TypeAssertExpr:
+		// TODO: Should not return true if okay-tuple.
+		return true
+	default:
+		return false
+	}
 }

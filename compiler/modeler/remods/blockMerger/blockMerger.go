@@ -140,6 +140,7 @@ func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt,
 	// TODO: Need to ensure that the phi are used in the correct order since
 	//       a return like `return x, y` may require `y` to be calculated
 	//       before `x` or opposite order, so we need to match the phi order.
+	// Assume left to right order of operations when getting results.
 	_ = phis
 
 	for i, r := range ret.Results {
@@ -150,9 +151,8 @@ func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt,
 		}
 	}
 
-	// Replace the goto with the new return
-	replaced := ir.Replace(fromBlk, gotoStmt, ret2)
-	assert.True(replaced)
+	// Replace the goto with the new return.
+	assert.True(ir.Replace(fromBlk, gotoStmt, ret2))
 
 	// Remove the goto from the follow list.
 	assert.True(fromBlk.RemoveFollow(gotoStmt))
@@ -196,8 +196,7 @@ func (m *blkMerger) mergeSinglePriorGoto(fn *ir.FuncDef, blk *ir.Block) bool {
 
 	// Move the other block's body into where the goto is.
 	fromBlk := gotoStmt.From()
-	replaced := ir.Replace(fromBlk, gotoStmt, blk.Body...)
-	assert.True(replaced)
+	assert.True(ir.Replace(fromBlk, gotoStmt, blk.Body...))
 
 	// Replace the follow list to match the block being removed.
 	fromBlk.Follow = blk.Follow

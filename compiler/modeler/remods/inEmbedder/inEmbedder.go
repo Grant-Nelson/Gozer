@@ -59,7 +59,6 @@ func (c *InstructionEmbedder) Remodel(pkg *project.Package) (con bool, err error
 
 	// TODO: Remove, just keeps inEmb from being "unused".
 	ie.embeddable(nil)
-	ie.potentialSideeffect(nil)
 
 	return true, c.errGroup.FullOrNil()
 }
@@ -98,24 +97,6 @@ func (c *inEmb) embeddable(v ssa.Value) bool {
 		return true
 	case *ssa.UnOp:
 		return x.Op != token.ARROW && !x.CommaOk
-	}
-	return false
-}
-
-func (c *inEmb) potentialSideeffect(in ssa.Instruction) bool {
-	if in == nil {
-		return false
-	}
-	// TODO: Implement, include calls, assignments that can fail,
-	// slice access or map reads, divide by zero, type casting, and anything
-	// that could have a sideeffect including panicking.
-
-	switch x := in.(type) {
-	// Add more as needed
-	case *ssa.Call:
-		return true
-	case *ssa.BinOp:
-		return x.Op == token.QUO
 	}
 	return false
 }
