@@ -72,12 +72,6 @@ type FuncDef struct {
 
 	// AnonFuncs is the anonymous functions inside this function.
 	AnonFuncs []*FuncDef
-
-	// Refs are all the references to this function.
-	// If this function is generic then the reference may have the
-	// type arguments for partial or full instantiation.
-	// These are not walked as children of this reference.
-	Refs []*FuncRef
 }
 
 var (

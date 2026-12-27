@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Grant-Nelson/Gozer/avail/assert"
 	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/binaryOp"
 	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/unaryOp"
 )
@@ -117,8 +118,14 @@ func trimComment(c string) string {
 	return `# ` + c + "\n"
 }
 
-func CmpPos[T interface{ Pos() token.Pos }](a, b T) int {
-	return cmp.Compare(a.Pos(), b.Pos())
+func CmpPos[T interface {
+	Pos() token.Pos
+	String() string
+}](a, b T) int {
+	if c := cmp.Compare(a.Pos(), b.Pos()); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.String(), b.String())
 }
 
 func PosMatch[T interface{ Pos() token.Pos }](p token.Pos) func(a T) bool {
@@ -139,6 +146,40 @@ func Replace[T0, T1 NodeConstraint, T2 Node](root T0, target T1, replacements ..
 	return false
 }
 
+func ReplaceAll[T0, T1 NodeConstraint, T2 Node, M ~map[T1][]T2](root T0, replacements M) bool {
+	assert.NotEmptyMap(replacements)
+	for w := range Walk(root) {
+		if target, ok := w.Get().(T1); ok {
+			if reps, ok := replacements[target]; ok {
+				rs := make([]Node, len(reps))
+				for i, r := range reps {
+					rs[i] = r
+				}
+				w.Set(rs...)
+				delete(replacements, target)
+				if len(replacements) <= 0 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// IsInstructionFor will determine if the given statement is for
+// a local variable definition and is initialized with the given `T` type
+// of expression. This returns the initialization expression,
+// the local variable, and a boolean indicating if the statement was
+// a match (true) or not (false).
+func IsInstructionFor[T Expr](s Stmt) (T, *LocalDef, bool) {
+	if local, ok := s.(*LocalDef); ok {
+		e, ok := local.Value.(T)
+		return e, local, ok
+	}
+	var zero T
+	return zero, nil, false
+}
+
 // PotentialSideEffectNode indicates if the given node may potentially
 // cause a side effect meaning that the order it is called around other
 // nodes with potential side effects is important. The order must
@@ -146,7 +187,10 @@ func Replace[T0, T1 NodeConstraint, T2 Node](root T0, target T1, replacements ..
 // Side effects include io, assignments (not definitions), and panics.
 func PotentialSideEffectNode(n Node) bool {
 	switch x := n.(type) {
-	// TODO: Add indexing for out-of-bounds (not maps) and more.
+
+	// TODO: Add indexing for out-of-bounds (not maps),
+	// assignment to a non-local variable, and more.
+
 	case nil:
 		return false
 	case *CallExpr:
@@ -163,7 +207,7 @@ func PotentialSideEffectNode(n Node) bool {
 		// A dereference of a nil pointer will panic.
 		return x.Op == unaryOp.Dereference
 	case *TypeAssertExpr:
-		// TODO: Should not return true if okay-tuple.
+		// TODO: Should return false if okay-tuple.
 		return true
 	default:
 		return false

@@ -101,6 +101,7 @@ func (t *tern) remodelFunc() {
 func (t *tern) goElseGo() bool {
 
 	// TODO: Implement
+
 	return false
 }
 
@@ -111,17 +112,26 @@ func (t *tern) goElseGo() bool {
 func (t *tern) retElseRet() bool {
 
 	// TODO: Implement
+
 	return false
 }
 
 // mergeTernaries will find to adjacent ternaries with identical (or inverted)
 // conditionals and merge them using tuples into one ternary.
-// The conditional may not have side effects otherwise two or more effects
-// would be reduced to one. This will handle reduction of ternaries if
-// the following one uses the value set by the prior ternary.
+// The conditional may not have side effects otherwise two or
+// more effects would be reduced to one.
+//
+// This will handle reduction of ternaries if the following ternary uses the
+// value set by the prior ternary. For example:
+//
+//	x = cond ? a : b;
+//	y = cond ? x - 1 : x + 1;
+//	---------------------
+//	y = cond ? a - 1 : b + 1;
 func (t *tern) mergeTernaries() bool {
 
 	// TODO: Implement
+
 	return false
 }
 

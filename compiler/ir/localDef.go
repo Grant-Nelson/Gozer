@@ -12,9 +12,6 @@ type LocalDef struct {
 	// Comment for this variable.
 	Comment string
 
-	// Directives attached to this variable.
-	Directives []Directive
-
 	// VarObj is the object for this variable.
 	VarObj *types.Var
 
@@ -79,9 +76,8 @@ func (n *LocalDef) String() string {
 	return buf.String()
 }
 
-func (n *LocalDef) ChildCount() int { return 1 + len(n.Directives) }
+func (n *LocalDef) ChildCount() int { return 1 }
 
 func (n *LocalDef) Children(yield ChildYield) {
-	_ = YieldSlice(&n.Directives, yield) &&
-		YieldNode(&n.Value, yield)
+	_ = YieldNode(&n.Value, yield)
 }

@@ -134,6 +134,7 @@ func (a *sliceAccessor[T, S]) Set(ns ...Node) {
 		s2[i2] = t
 	}
 	*a.ps = slices.Replace(s, i, i+a.count, s2...)
+	a.count = len(ns)
 }
 
 func (a *sliceAccessor[T, S]) Single() bool { return false }
