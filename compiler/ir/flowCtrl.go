@@ -4,6 +4,13 @@ package ir
 type FlowCtrl interface {
 	Node
 
+	// From gets the block that this flow control starts in.
+	From() *Block
+
+	// SetFrom sets the block that this flow control starts in.
+	// This is used when the flow control is being moved from one block to another.
+	SetFrom(blk *Block)
+
 	// FlowCtrlNode is an empty method used for duck-typing flow control node.
 	FlowCtrlNode()
 }

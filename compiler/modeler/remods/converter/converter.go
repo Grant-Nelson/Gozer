@@ -497,18 +497,10 @@ func (c *converter) FromIf(i *ssa.If) ir.Stmt {
 	assert.SliceLen(follow, 2)
 
 	thenBlk := c.getIrBlock(follow[0])
-	thenJump := &ir.GotoBlockStmt{
-		SrcPos: i.Pos(),
-		From:   c.curBlock,
-		To:     thenBlk,
-	}
+	thenJump := ir.NewGotoBlockStmt(i.Pos(), c.curBlock, thenBlk)
 
 	elseBlk := c.getIrBlock(follow[1])
-	elseJump := &ir.GotoBlockStmt{
-		SrcPos: i.Pos(),
-		From:   c.curBlock,
-		To:     elseBlk,
-	}
+	elseJump := ir.NewGotoBlockStmt(i.Pos(), c.curBlock, elseBlk)
 
 	assert.EmptySlice(c.curBlock.Follow)
 	c.curBlock.Follow = []ir.FlowCtrl{thenJump, elseJump}
@@ -528,11 +520,7 @@ func (c *converter) FromJump(j *ssa.Jump) ir.Stmt {
 	assert.SliceLen(follow, 1)
 
 	toBlk := c.getIrBlock(follow[0])
-	toJump := &ir.GotoBlockStmt{
-		SrcPos: j.Pos(),
-		From:   c.curBlock,
-		To:     toBlk,
-	}
+	toJump := ir.NewGotoBlockStmt(j.Pos(), c.curBlock, toBlk)
 
 	assert.EmptySlice(c.curBlock.Follow)
 	c.curBlock.Follow = []ir.FlowCtrl{toJump}

@@ -1,6 +1,10 @@
 package blockMerger
 
 import (
+	"fmt"
+	"go/types"
+
+	"github.com/Grant-Nelson/Gozer/avail/assert"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
@@ -63,8 +67,7 @@ func (m *blkMerger) remodelFunc(fn *ir.FuncDef) {
 	change := true
 	for change {
 		change = m.mergeSimpleReturns(fn)
-		// TODO: Add a single follow jump merger
-
+		change = m.mergeSingleGoto(fn) || change
 		// Add more merges here
 	}
 }
@@ -85,15 +88,14 @@ func (m *blkMerger) mergeSimpleReturns(fn *ir.FuncDef) bool {
 }
 
 func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
-	if len(blk.Prior) <= 1 {
-		// If this only has one and it is possible to be merged then
+	if len(blk.Prior) <= 1 || len(blk.Follow) > 0 {
+		// If this only has one prior and it is possible to be merged then
 		// it will be handled by a single follow jump.
+		// If this has any follows, it can't end in a return.
 		return false
 	}
 	high := len(blk.Body) - 1
-	if high <= 0 {
-		return false
-	}
+	assert.Geq(high, 0)
 
 	// Check that all prior are simple goto jumps and
 	// not a send, receive, call, etc returns.
@@ -108,47 +110,118 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 		return false
 	}
 
-	phis := map[ir.Expr]*ir.PhiExpr{}
+	localOrder := []*ir.LocalDef{}
+	phiMap := map[*ir.LocalDef]*ir.PhiExpr{}
 	for _, s := range blk.Body[:high] {
-		phi, local, ok := isInstForExpr[*ir.PhiExpr](s)
+		phi, local, ok := ir.IsInstructionFor[*ir.PhiExpr](s)
 		if !ok {
 			return false
 		}
-		phis[local] = phi
+		localOrder = append(localOrder, local)
+		phiMap[local] = phi
 	}
 
-	for i := range blk.Prior {
-		m.mergeReturnPrior(i, ret, phis)
+	firstPhis := []*ir.LocalDef{}
+	// TODO: Populate `firstPhis` with any phi that have to be done in a
+	// specific order that is different from the order called in the return.
+	// Assume left to right order of operations when getting results.
+
+	for i, flow := range blk.Prior {
+		m.mergeReturnPrior(i, flow.(*ir.GotoBlockStmt), ret, firstPhis, phiMap)
 	}
 
-	// TODO: Finish
-
+	// Remove the block from the function.
+	blk.Prior = nil
+	assert.True(fn.Remove(blk))
 	return true
 }
 
-func (m *blkMerger) mergeReturnPrior(index int, ret *ir.ReturnStmt, phis map[ir.Expr]*ir.PhiExpr) {
+func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt,
+	ret *ir.ReturnStmt, firstPhis []*ir.LocalDef, phiMap map[*ir.LocalDef]*ir.PhiExpr) {
+	fromBlk := gotoStmt.From()
 	ret2 := &ir.ReturnStmt{
 		ReturnPos: ret.ReturnPos,
+		FromBlock: fromBlk,
 		Results:   make([]ir.Expr, len(ret.Results)),
+	}
+	instructions := []ir.Stmt{ret2}
+
+	localMap := map[*ir.PhiExpr]*ir.LocalDef{}
+	for _, def := range firstPhis {
+		phi := phiMap[def]
+		v2 := def.VarObj
+		// TODO: Need to create a new name better.
+		name2 := fmt.Sprintf("%s_%d", v2.Name(), index)
+		def2 := &ir.LocalDef{
+			Comment:  def.Comment,
+			VarObj:   types.NewVar(v2.Pos(), v2.Pkg(), name2, v2.Type()),
+			Value:    phi.Values[index],
+			Readonly: true,
+		}
+		localMap[phi] = def2
 	}
 
 	for i, r := range ret.Results {
-		if phi, ok := phis[r]; ok {
-			ret2.Results[i] = phi.Values[index]
-		} else {
-			ret2.Results[i] = r
+		v := r
+		if localRef, ok := r.(*ir.LocalRef); ok {
+			if phi, ok := phiMap[localRef.Def]; ok {
+				if def2, ok := localMap[phi]; ok {
+					v = def2
+				} else {
+					v = phi.Values[index]
+				}
+			}
 		}
+		ret2.Results[i] = v
 	}
 
-	// TODO: Finish
+	// Replace the goto with the new return.
+	assert.True(ir.Replace(fromBlk, gotoStmt, instructions...))
 
+	// Remove the goto from the follow list.
+	assert.True(fromBlk.RemoveFollow(gotoStmt))
 }
 
-func isInstForExpr[T ir.Expr](s ir.Stmt) (T, *ir.LocalDef, bool) {
-	if local, ok := s.(*ir.LocalDef); ok {
-		e, ok := local.Value.(T)
-		return e, local, ok
+func (m *blkMerger) mergeSingleGoto(fn *ir.FuncDef) bool {
+	changed, found := false, true
+	for found {
+		found = false
+		for _, blk := range fn.Blocks {
+			if m.mergeSinglePriorGoto(fn, blk) {
+				found = true
+				changed = true
+				break
+			}
+		}
 	}
-	var zero T
-	return zero, nil, false
+	return changed
+}
+
+func (m *blkMerger) mergeSinglePriorGoto(fn *ir.FuncDef, blk *ir.Block) bool {
+	if len(blk.Prior) != 1 {
+		// May only do this merge if there is one and only one prior.
+		return false
+	}
+
+	gotoStmt, ok := blk.Prior[0].(*ir.GotoBlockStmt)
+	if !ok {
+		// If not a goto, this can not be compressed.
+		return false
+	}
+
+	// Move the other block's body into where the goto is.
+	fromBlk := gotoStmt.From()
+	assert.True(ir.Replace(fromBlk, gotoStmt, blk.Body...))
+
+	// Replace the follow list to match the block being removed.
+	fromBlk.Follow = blk.Follow
+	for _, f := range fromBlk.Follow {
+		f.SetFrom(fromBlk)
+	}
+
+	// Remove the block from the function.
+	blk.Follow = nil
+	blk.Prior = nil
+	assert.True(fn.Remove(blk))
+	return true
 }

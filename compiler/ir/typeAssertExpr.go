@@ -42,7 +42,7 @@ func (n *TypeAssertExpr) String() string {
 
 func (n *TypeAssertExpr) ChildCount() int { return 2 }
 
-func (n *TypeAssertExpr) Children(yield func(Node) bool) {
-	_ = YieldNode(n.X, yield) &&
-		YieldNode(n.AssertType, yield)
+func (n *TypeAssertExpr) Children(yield ChildYield) {
+	_ = YieldNode(&n.X, yield) &&
+		YieldNode(&n.AssertType, yield)
 }

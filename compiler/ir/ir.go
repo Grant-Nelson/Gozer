@@ -8,6 +8,10 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/Grant-Nelson/Gozer/avail/assert"
+	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/binaryOp"
+	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/unaryOp"
 )
 
 // Is determines if the given value is of the given type.
@@ -21,11 +25,19 @@ const (
 	nlStr     = "\n"
 )
 
+func toTrimmedPrefix(t any) string {
+	e := toString(t)
+	e, _ = strings.CutPrefix(e, `global `)
+	e, _ = strings.CutPrefix(e, `def `)
+	e, _ = strings.CutPrefix(e, `var `)
+	return e
+}
+
 func csvString[E any, S ~[]E](s S) string {
 	const sep = `, `
 	elems := make([]string, len(s))
 	for i, elem := range s {
-		elems[i] = toString(elem)
+		elems[i] = toTrimmedPrefix(elem)
 	}
 	return strings.Join(elems, sep)
 }
@@ -33,7 +45,7 @@ func csvString[E any, S ~[]E](s S) string {
 func linesString[E any, S ~[]E](s S) string {
 	elems := make([]string, len(s))
 	for i, elem := range s {
-		elems[i] = indentStr + indentInner(toString(elem))
+		elems[i] = indentStr + indentInner(toTrimmedPrefix(elem))
 	}
 	return strings.Join(elems, nlStr)
 }
@@ -106,10 +118,98 @@ func trimComment(c string) string {
 	return `# ` + c + "\n"
 }
 
-func cmpPos[T interface{ Pos() token.Pos }](a, b T) int {
-	return cmp.Compare(a.Pos(), b.Pos())
+func CmpPos[T interface {
+	Pos() token.Pos
+	String() string
+}](a, b T) int {
+	if c := cmp.Compare(a.Pos(), b.Pos()); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.String(), b.String())
 }
 
-func posMatch[T interface{ Pos() token.Pos }](p token.Pos) func(a T) bool {
+func PosMatch[T interface{ Pos() token.Pos }](p token.Pos) func(a T) bool {
 	return func(a T) bool { return p == a.Pos() }
+}
+
+func Replace[T0, T1 NodeConstraint, T2 Node](root T0, target T1, replacements ...T2) bool {
+	for w := range Walk(root) {
+		if w.Get() == target {
+			rs := make([]Node, len(replacements))
+			for i, r := range replacements {
+				rs[i] = r
+			}
+			w.Set(rs...)
+			return true
+		}
+	}
+	return false
+}
+
+func ReplaceAll[T0, T1 NodeConstraint, T2 Node, M ~map[T1][]T2](root T0, replacements M) bool {
+	assert.NotEmptyMap(replacements)
+	for w := range Walk(root) {
+		if target, ok := w.Get().(T1); ok {
+			if reps, ok := replacements[target]; ok {
+				rs := make([]Node, len(reps))
+				for i, r := range reps {
+					rs[i] = r
+				}
+				w.Set(rs...)
+				delete(replacements, target)
+				if len(replacements) <= 0 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// IsInstructionFor will determine if the given statement is for
+// a local variable definition and is initialized with the given `T` type
+// of expression. This returns the initialization expression,
+// the local variable, and a boolean indicating if the statement was
+// a match (true) or not (false).
+func IsInstructionFor[T Expr](s Stmt) (T, *LocalDef, bool) {
+	if local, ok := s.(*LocalDef); ok {
+		e, ok := local.Value.(T)
+		return e, local, ok
+	}
+	var zero T
+	return zero, nil, false
+}
+
+// PotentialSideEffectNode indicates if the given node may potentially
+// cause a side effect meaning that the order it is called around other
+// nodes with potential side effects is important. The order must
+// match the source code's order so that the output occurs the same.
+// Side effects include io, assignments (not definitions), and panics.
+func PotentialSideEffectNode(n Node) bool {
+	switch x := n.(type) {
+
+	// TODO: Add indexing for out-of-bounds (not maps),
+	// assignment to a non-local variable, and more.
+
+	case nil:
+		return false
+	case *CallExpr:
+		// Calls can contain side effects.
+		return true
+	case *BinaryExpr:
+		// Divide by zeros may panic.
+		return x.Op == binaryOp.Divide ||
+			x.Op == binaryOp.DivideAssign
+	case *SliceExpr:
+		// Slicing can cause an out-of-bounds panic.
+		return true
+	case *UnaryExpr:
+		// A dereference of a nil pointer will panic.
+		return x.Op == unaryOp.Dereference
+	case *TypeAssertExpr:
+		// TODO: Should return false if okay-tuple.
+		return true
+	default:
+		return false
+	}
 }

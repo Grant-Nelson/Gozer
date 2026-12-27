@@ -34,6 +34,6 @@ func (n *SelectorExpr) Type() types.Type { return n.SelType }
 func (n *SelectorExpr) String() string   { return `(` + n.X.String() + `).` + n.Sel }
 func (n *SelectorExpr) ChildCount() int  { return 1 }
 
-func (n *SelectorExpr) Children(yield func(Node) bool) {
-	_ = YieldNode(n.X, yield)
+func (n *SelectorExpr) Children(yield ChildYield) {
+	_ = YieldNode(&n.X, yield)
 }

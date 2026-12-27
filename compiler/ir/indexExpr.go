@@ -38,7 +38,7 @@ func (n *IndexExpr) String() string {
 
 func (n *IndexExpr) ChildCount() int { return 2 }
 
-func (n *IndexExpr) Children(yield func(Node) bool) {
-	_ = YieldNode(n.X, yield) &&
-		YieldNode(n.Index, yield)
+func (n *IndexExpr) Children(yield ChildYield) {
+	_ = YieldNode(&n.X, yield) &&
+		YieldNode(&n.Index, yield)
 }

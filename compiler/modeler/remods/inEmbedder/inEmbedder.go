@@ -1,12 +1,10 @@
 package inEmbedder
 
 import (
-	"go/token"
-
-	"golang.org/x/tools/go/ssa"
-
+	"github.com/Grant-Nelson/Gozer/avail/assert"
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
+	"github.com/Grant-Nelson/Gozer/compiler/ir"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
@@ -50,30 +48,57 @@ type InstructionEmbedder struct {
 
 func (c *InstructionEmbedder) Remodel(pkg *project.Package) (con bool, err error) {
 	defer c.errGroup.Recover(&err)
-
-	ie := &inEmb{
-		logger:   c.logger,
-		errGroup: c.errGroup,
-		pkg:      pkg,
+	for _, fn := range pkg.Ir.Funcs {
+		remodelFunc(fn)
 	}
-
-	// TODO: Remove, just keeps inEmb from being "unused".
-	ie.embeddable(nil)
-	ie.potentialSideeffect(nil)
-
 	return true, c.errGroup.FullOrNil()
 }
 
-type inEmb struct {
-	logger   *logger.Logger
-	errGroup *faults.ErrGroup
-	pkg      *project.Package
+func remodelFunc(fn *ir.FuncDef) {
+	for {
+		embs := collectEmbeddableNodes(fn)
+		if len(embs) <= 0 {
+			return
+		}
+		replacements := map[ir.Node][]ir.Node{}
+		for def, ref := range embs {
+			replacements[def] = nil
+			replacements[ref] = []ir.Node{def.Value}
+		}
+		assert.True(ir.ReplaceAll(fn, replacements))
+	}
 }
 
-func (c *inEmb) embeddable(v ssa.Value) bool {
-	if v == nil {
-		return false
+func collectEmbeddableNodes(fn *ir.FuncDef) map[*ir.LocalDef]*ir.LocalRef {
+	oneRef := map[*ir.LocalDef]*ir.LocalRef{}
+	for n := range ir.WalkNodes(fn) {
+		if ref, ok := n.(*ir.LocalRef); ok {
+			def := ref.Def
+			assert.NotNil(def)
+			if _, exists := oneRef[def]; !exists && embeddable(def) {
+				oneRef[def] = ref
+			} else {
+				// If not embeddable then set to nil so it isn't checked
+				// to see if it is embeddable again.
+				// If another reference has created this entry then there
+				// is more than one reference. By setting the reference to nil,
+				// the fact that there is more than one is preserved.
+				oneRef[def] = nil
+			}
+		}
 	}
+	// Remove all nil ref entries, so that the only embeddable
+	// locals with single references are being returned.
+	// Returned with def in a slice to work with ReplaceAll.
+	for def, ref := range oneRef {
+		if ref == nil {
+			delete(oneRef, def)
+		}
+	}
+	return oneRef
+}
+
+func embeddable(n *ir.LocalDef) bool {
 	// TODO: Need to make sure that this doesn't change the order
 	// that instructions are run so that an assignment of a pointer
 	// made to the same location as one of the operands being delayed
@@ -87,35 +112,10 @@ func (c *inEmb) embeddable(v ssa.Value) bool {
 	// - It is also possible because of how SSA works, that we may
 	//   just have to check for something like a store or assignment
 	//   between the instruction and the embedding.
-	// Since embedding should be moved to optimization, this determination
-	// can be left until later.
-	if ref := v.Referrers(); ref == nil || len(*ref) != 1 {
-		return false
-	}
-	switch x := v.(type) {
-	// Add more as needed
-	case *ssa.BinOp, *ssa.FieldAddr:
-		return true
-	case *ssa.UnOp:
-		return x.Op != token.ARROW && !x.CommaOk
-	}
-	return false
-}
 
-func (c *inEmb) potentialSideeffect(in ssa.Instruction) bool {
-	if in == nil {
-		return false
-	}
-	// TODO: Implement, include calls, assignments that can fail,
-	// slice access or map reads, divide by zero, type casting, and anything
-	// that could have a sideeffect including panicking.
-
-	switch x := in.(type) {
-	// Add more as needed
-	case *ssa.Call:
+	switch n.Value.(type) {
+	case *ir.UnaryExpr, *ir.BinaryExpr, *ir.FieldRef, *ir.LocalRef:
 		return true
-	case *ssa.BinOp:
-		return x.Op == token.QUO
 	}
 	return false
 }
