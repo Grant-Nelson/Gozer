@@ -3,6 +3,7 @@ package ir
 import (
 	"go/token"
 	"go/types"
+	"iter"
 )
 
 // Package is the IR for a whole package.
@@ -38,7 +39,8 @@ type Package struct {
 	// Vars is the collection of global variables for this package.
 	Vars []*GlobalDef
 
-	// Funcs is the collection of functions for this package.
+	// Funcs is the collection of top level functions for this package.
+	// This does not include methods nor nested functions.
 	Funcs []*FuncDef
 }
 
@@ -81,10 +83,44 @@ func (p *Package) Children(yield ChildYield) {
 		YieldSlice(&p.Funcs, yield)
 }
 
+func (p *Package) AllFunc() iter.Seq[*FuncDef] {
+	var fnGroup func(fns []*FuncDef, yield func(*FuncDef) bool) bool
+	fnGroup = func(fns []*FuncDef, yield func(*FuncDef) bool) bool {
+		for _, fn := range fns {
+			if !yield(fn) {
+				return false
+			}
+			if !fnGroup(fn.AnonFuncs, yield) {
+				return false
+			}
+		}
+		return true
+	}
+	return func(yield func(*FuncDef) bool) {
+		if !fnGroup(p.Funcs, yield) {
+			return
+		}
+		for _, ty := range p.Types {
+			if !fnGroup(ty.Methods, yield) {
+				return
+			}
+		}
+	}
+}
+
 func (p *Package) FindFunc(name string) *FuncDef {
 	for _, fn := range p.Funcs {
 		if fn.Name() == name {
 			return fn
+		}
+	}
+	return nil
+}
+
+func (p *Package) FindType(name string) *TypeDef {
+	for _, t := range p.Types {
+		if t.Name() == name {
+			return t
 		}
 	}
 	return nil

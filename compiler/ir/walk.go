@@ -74,7 +74,12 @@ func (a *fieldAccessor[T, P]) Set(ns ...Node) {
 			With(`count`, len(ns)).
 			With(`got`, ns))
 	}
-	t, ok := ns[0].(T)
+	n := ns[0]
+	if n == nil {
+		var zero T
+		n = zero
+	}
+	t, ok := n.(T)
 	if !ok {
 		panic(faults.New(`failed to set a field via a walk: wrong type`).
 			WithTypeFor[T](`field type`).
@@ -144,11 +149,11 @@ func (a *sliceAccessor[T, S]) Single() bool { return false }
 // Returns false if yield returns false for any value, otherwise true.
 func YieldSlice[T NodeConstraint, S ~[]T](ps *S, yield ChildYield) bool {
 	s := *ps
-	h := len(s) - 1
-	for i := range s {
+	l := len(s)
+	for i := range l {
 		if !yield(&sliceAccessor[T, S]{
 			ps:       ps,
-			revIndex: h - i,
+			revIndex: l - 1 - i,
 			count:    1,
 		}) {
 			return false

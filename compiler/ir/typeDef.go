@@ -35,6 +35,7 @@ func (*TypeDef) StmtNode() {}
 
 func (n *TypeDef) Pos() token.Pos       { return n.TypeObj.Pos() }
 func (n *TypeDef) Type() types.Type     { return n.TypeObj.Type() }
+func (n *TypeDef) Name() string         { return n.TypeObj.Name() }
 func (n *TypeDef) Object() types.Object { return n.TypeObj }
 func (n *TypeDef) ChildCount() int      { return len(n.Directives) + len(n.Methods) }
 

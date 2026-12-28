@@ -46,7 +46,9 @@ func (bm *BlockMerger) Remodel(pkg *project.Package) (con bool, err error) {
 		errGroup: bm.errGroup,
 		pkg:      pkg,
 	}
-	m.remodelFuncGroup(pkg.Ir.Funcs)
+	for fn := range pkg.Ir.AllFunc() {
+		m.remodelFunc(fn)
+	}
 	return true, bm.errGroup.FullOrNil()
 }
 
@@ -54,13 +56,6 @@ type blkMerger struct {
 	logger   *logger.Logger
 	errGroup *faults.ErrGroup
 	pkg      *project.Package
-}
-
-func (m *blkMerger) remodelFuncGroup(fns []*ir.FuncDef) {
-	for _, fn := range fns {
-		m.remodelFunc(fn)
-		m.remodelFuncGroup(fn.AnonFuncs)
-	}
 }
 
 func (m *blkMerger) remodelFunc(fn *ir.FuncDef) {

@@ -84,7 +84,29 @@ func (c *ssaToIrChecker) irCheck(expected ...string) *ssaToIrChecker {
 
 func (c *ssaToIrChecker) irCheckFunc(fnName string, expected ...string) *ssaToIrChecker {
 	c.t.Helper()
-	result := c.pkg.Ir.FindFunc(fnName).String()
+	fnName = strings.ReplaceAll(fnName, `$.`, `command-line-arguments.`)
+	fnDef := c.pkg.Ir.FindFunc(fnName)
+	if fnDef == nil {
+		c.t.Fatalf(`failed to find function named %q`, fnName)
+	}
+	result := fnDef.String()
+	result = strings.ReplaceAll(result, `command-line-arguments.`, `$.`)
+	exp := slices.Collect(strings.Lines(lines(expected...)))
+	got := slices.Collect(strings.Lines(result))
+	if diff := cmp.Diff(exp, got); len(diff) > 0 {
+		c.t.Errorf("Unexpected results:\n%s", diff)
+	}
+	return c
+}
+
+func (c *ssaToIrChecker) irCheckType(typeName string, expected ...string) *ssaToIrChecker {
+	c.t.Helper()
+	typeName = strings.ReplaceAll(typeName, `$.`, `command-line-arguments.`)
+	typeDef := c.pkg.Ir.FindType(typeName)
+	if typeDef == nil {
+		c.t.Fatalf(`failed to find type named %q`, typeName)
+	}
+	result := typeDef.String()
 	result = strings.ReplaceAll(result, `command-line-arguments.`, `$.`)
 	exp := slices.Collect(strings.Lines(lines(expected...)))
 	got := slices.Collect(strings.Lines(result))
@@ -303,21 +325,18 @@ func TestConverter_OpFunc(t *testing.T) {
 		`	x := 3*scale(a, 2) + b`,
 		`	return x`,
 		`}`,
-	).remodel().irCheck(
-		`package{`,
-		`  Name: t`,
-		`  Funcs:`,
-		`    func $.foo (a int, b int) int {`,
-		`      block 0 (a int, b int)<entry> {`,
-		`        def var t0 int = $.scale(ref var a int, 2)`,
-		`        return (3 * (ref var t0 int)) + (ref var b int)`,
-		`      }`,
-		`    }`,
-		`    func $.scale (a int, b int) int {`,
-		`      block 0 (a int, b int)<entry> {`,
-		`        return (ref var a int) * (ref var b int)`,
-		`      }`,
-		`    }`,
+	).remodel().irCheckFunc(`foo`,
+		`func $.foo (a int, b int) int {`,
+		`  block 0 (a int, b int)<entry> {`,
+		`    readonly var t0 int = ($.scale)(ref var a int, 2)`,
+		`    return (3 * (ref var t0 int)) + (ref var b int)`,
+		`  }`,
+		`}`,
+	).irCheckFunc(`scale`,
+		`func $.scale (a int, b int) int {`,
+		`  block 0 (a int, b int)<entry> {`,
+		`    return (ref var a int) * (ref var b int)`,
+		`  }`,
 		`}`,
 	)
 }
@@ -333,30 +352,20 @@ func TestConverter_ForLoop(t *testing.T) {
 		`	}`,
 		`	return sum`,
 		`}`,
-	).remodel().irCheck(
-		`package{`,
-		`  Name: t`,
-		`  Funcs:`,
-		`    func $.foo (a int, b int) int {`,
-		`      block 0 (a int, b int)<entry> {`,
-		`        goto(block 1)`,
-		`      }`,
-		`      block 1 ()<for.loop> {`,
-		`        def var t0 int = Φ{0: 0, 2: (ref var t0 int) + (ref var a int)}`,
-		`        def var t1 int = Φ{0: 0, 2: (ref var t1 int) + 1}`,
-		`        if ((ref var t1 int) < (ref var b int)) {`,
-		`          goto(block 2)`,
-		`        } else {`,
-		`          goto(block 3)`,
-		`        }`,
-		`      }`,
-		`      block 2 ()<for.body> {`,
-		`        goto(block 1)`, // TODO: Can be merged
-		`      }`,
-		`      block 3 ()<for.done> {`,
-		`        return ref var t0 int`, // TODO: Can be merged
-		`      }`,
+	).remodel().irCheckFunc(`foo`,
+		`func $.foo (a int, b int) int {`,
+		`  block 0 (a int, b int)<entry> {`,
+		`    goto 1`,
+		`  }`,
+		`  block 1 ()<for.loop> {`,
+		`    readonly var t0 int = Φ{0, (ref var t0 int) + (ref var a int)}`,
+		`    readonly var t1 int = Φ{0, (ref var t1 int) + 1}`,
+		`    if ((ref var t1 int) < (ref var b int)) {`,
+		`      goto 1`,
+		`    } else {`,
+		`      return ref var t0 int`,
 		`    }`,
+		`  }`,
 		`}`,
 	)
 }
@@ -373,34 +382,26 @@ func TestConverter_ForRange(t *testing.T) {
 		`	}`,
 		`	return sum`,
 		`}`,
-	).remodel().irCheck(
-		`package{`,
-		`  Name: t`,
-		`  Funcs:`,
-		`    func $.foo (a int, b int) int {`,
-		`      block 0 (a int, b int)<entry> {`,
-		`        if (0 < (ref var b int)) {`,
-		`          goto(block 1)`,
-		`        } else {`,
-		`          goto(block 2)`,
-		`        }`,
-		`      }`,
-		`      block 1 ()<rangeint.body> {`,
-		`        def var t1 int = Φ{0: 0, 1: ref var t3 int}`,
-		`        def var t2 int = Φ{0: 0, 1: ref var t4 int}`,
-		`        def var t3 int = (ref var t1 int) + (ref var a int)`,
-		`        def var t4 int = (ref var t2 int) + 1`,
-		`        if ((ref var t4 int) < (ref var b int)) {`,
-		`          goto(block 1)`,
-		`        } else {`,
-		`          goto(block 2)`,
-		`        }`,
-		`      }`,
-		`      block 2 ()<rangeint.done> {`,
-		`        def var t6 int = Φ{0: 0, 1: ref var t3 int}`,
-		`        return ref var t6 int`, // TODO: Can be split
-		`      }`,
+	).remodel().irCheckFunc(`foo`,
+		`func $.foo (a int, b int) int {`,
+		`  block 0 (a int, b int)<entry> {`,
+		`    if (0 < (ref var b int)) {`,
+		`      goto 1`,
+		`    } else {`,
+		`      return 0`,
 		`    }`,
+		`  }`,
+		`  block 1 ()<rangeint.body> {`,
+		`    readonly var t1 int = Φ{0, ref var t3 int}`,
+		`    readonly var t2 int = Φ{0, ref var t4 int}`,
+		`    readonly var t3 int = (ref var t1 int) + (ref var a int)`,
+		`    readonly var t4 int = (ref var t2 int) + 1`,
+		`    if ((ref var t4 int) < (ref var b int)) {`,
+		`      goto 1`,
+		`    } else {`,
+		`      return ref var t3 int`,
+		`    }`,
+		`  }`,
 		`}`,
 	)
 }
@@ -418,35 +419,17 @@ func TestConverter_IfElse(t *testing.T) {
 		`		return a + b`,
 		`	}`,
 		`}`,
-	).remodel().irCheck(
-		`package{`,
-		`  Name: t`,
-		`  Funcs:`,
-		`    func $.foo (a int, b int) int {`,
-		`      block 0 (a int, b int)<entry> {`,
-		`        if ((ref var a int) > 4) {`,
-		`          goto(block 1)`,
-		`        } else {`,
-		`          goto(block 2)`,
-		`        }`,
-		`      }`,
-		`      block 1 ()<if.then> {`,
-		`        return 4`, // TODO: Can be merged
-		`      }`,
-		`      block 2 ()<if.else> {`,
-		`        if ((ref var b int) > 4) {`, // TODO: Can be merged
-		`          goto(block 3)`,
-		`        } else {`,
-		`          goto(block 4)`,
-		`        }`,
-		`      }`,
-		`      block 3 ()<if.then> {`,
-		`        return -4`, // TODO: Can be merged
-		`      }`,
-		`      block 4 ()<if.else> {`,
-		`        return (ref var a int) + (ref var b int)`, // TODO: Can be merged
-		`      }`,
+	).remodel().irCheckFunc(`foo`,
+		`func $.foo (a int, b int) int {`,
+		`  block 0 (a int, b int)<entry> {`,
+		`    if ((ref var a int) > 4) {`,
+		`      return 4`,
+		`    } else if ((ref var b int) > 4) {`,
+		`      return -4`,
+		`    } else {`,
+		`      return (ref var a int) + (ref var b int)`,
 		`    }`,
+		`  }`,
 		`}`,
 	)
 }
@@ -463,17 +446,13 @@ func TestConverter_SimpleStructAndMethod(t *testing.T) {
 		`func (p *Person) String() string {`,
 		`	return p.Name`,
 		`}`,
-	).remodel().irCheck(
-		`package{`,
-		`  Name: t`,
-		`  Types:`,
-		`    type $.Person struct{Name string; Age int}`,
-		`      func (*$.Person).String () string {`,
-		`        block 0 (p *$.Person)<entry> {`,
-		`          return p.Name`, // TODO: fix
-		`        }`,
-		`      }`,
-		`}`,
+	).remodel().irCheckType(`Person`,
+		`type $.Person struct{Name string; Age int}`,
+		`  func (*$.Person).String () string {`,
+		`    block 0 (p *$.Person)<entry> {`,
+		`      return *(ref var t0 *string)`,
+		`    }`,
+		`  }`,
 	)
 }
 

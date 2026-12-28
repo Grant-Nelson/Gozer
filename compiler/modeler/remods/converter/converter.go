@@ -243,7 +243,7 @@ func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
 	for _, anon := range f.AnonFuncs {
 		if _, ok := c.functionMap[anon]; !ok {
 			anonDef := c.createFuncDefForFunction(anon)
-			anonDef.Parent = def
+			anonDef.Nest = def
 			def.AnonFuncs = append(def.AnonFuncs, anonDef)
 		}
 	}

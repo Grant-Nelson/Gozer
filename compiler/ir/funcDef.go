@@ -65,12 +65,12 @@ type FuncDef struct {
 	// is a stub.
 	Blocks []*Block
 
-	// Parent is the parent function to this function or
-	// nil if not nested into another function.
+	// Nest is the parent function that this function is nested inside
+	// or nil if top level function that is not nested.
 	// Parent is not walked as a child of this reference.
-	Parent *FuncDef
+	Nest *FuncDef
 
-	// AnonFuncs is the anonymous functions inside this function.
+	// AnonFuncs is the anonymous functions nested inside this function.
 	AnonFuncs []*FuncDef
 }
 

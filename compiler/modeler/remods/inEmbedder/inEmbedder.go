@@ -48,7 +48,7 @@ type InstructionEmbedder struct {
 
 func (c *InstructionEmbedder) Remodel(pkg *project.Package) (con bool, err error) {
 	defer c.errGroup.Recover(&err)
-	for _, fn := range pkg.Ir.Funcs {
+	for fn := range pkg.Ir.AllFunc() {
 		remodelFunc(fn)
 	}
 	return true, c.errGroup.FullOrNil()

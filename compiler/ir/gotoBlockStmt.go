@@ -26,7 +26,6 @@ type GotoBlockStmt struct {
 var (
 	_ Stmt     = (*GotoBlockStmt)(nil)
 	_ FlowCtrl = (*GotoBlockStmt)(nil)
-	_ Parent   = (*GotoBlockStmt)(nil)
 )
 
 func (*GotoBlockStmt) StmtNode()     {}
@@ -35,11 +34,6 @@ func (*GotoBlockStmt) FlowCtrlNode() {}
 func (n *GotoBlockStmt) Pos() token.Pos     { return n.SrcPos }
 func (n *GotoBlockStmt) From() *Block       { return n.FromBlock }
 func (n *GotoBlockStmt) SetFrom(blk *Block) { n.FromBlock = blk }
-func (n *GotoBlockStmt) ChildCount() int    { return 1 }
-
-func (n *GotoBlockStmt) Children(yield ChildYield) {
-	_ = YieldNode(&n.To, yield)
-}
 
 func (n *GotoBlockStmt) String() string {
 	toBlk := `<nil>`
