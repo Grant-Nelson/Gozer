@@ -53,6 +53,8 @@ func (n *FieldDef) Ref(refPos token.Pos) *FieldRef {
 func (n *FieldDef) String() string {
 	buf := &strings.Builder{}
 	buf.WriteString(trimComment(n.Comment))
+	buf.WriteString(directiveLinesString(n.Directives))
+
 	if n.VarObj == nil {
 		buf.WriteString(`<missing field var obj>`)
 	} else if n.Blank() {

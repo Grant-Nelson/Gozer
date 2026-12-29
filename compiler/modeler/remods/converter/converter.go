@@ -237,7 +237,7 @@ func (c *converter) createFuncDefForFunction(f *ssa.Function) *ir.FuncDef {
 	}
 	if cg != nil {
 		def.Comment = strings.TrimSpace(cg.Text())
-		def.Directives = c.FromCommentGroup(cg, def)
+		def.Directives = c.FromCommentGroup(cg)
 	}
 
 	for _, anon := range f.AnonFuncs {
@@ -277,7 +277,7 @@ func (c *converter) PrepareGlobal(g *ssa.Global) {
 
 	if cg, ok := c.commentMap[g.Pos()]; ok && cg != nil {
 		mem.Comment = strings.TrimSpace(cg.Text())
-		mem.Directives = c.FromCommentGroup(cg, mem)
+		mem.Directives = c.FromCommentGroup(cg)
 	}
 
 	c.globalMap[g] = mem
@@ -291,7 +291,7 @@ func (c *converter) PrepareNamedConst(nc *ssa.NamedConst) {
 
 	if cg, ok := c.commentMap[nc.Pos()]; ok && cg != nil {
 		mem.Comment = strings.TrimSpace(cg.Text())
-		mem.Directives = c.FromCommentGroup(cg, mem)
+		mem.Directives = c.FromCommentGroup(cg)
 	}
 
 	c.namedConstMap[nc] = mem
@@ -305,7 +305,7 @@ func (c *converter) PrepareType(t *ssa.Type) {
 
 	if cg, ok := c.commentMap[t.Pos()]; ok && cg != nil {
 		mem.Comment = strings.TrimSpace(cg.Text())
-		mem.Directives = c.FromCommentGroup(cg, mem)
+		mem.Directives = c.FromCommentGroup(cg)
 	}
 
 	c.typeMap[t] = mem

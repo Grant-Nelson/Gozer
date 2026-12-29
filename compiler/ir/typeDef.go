@@ -3,6 +3,7 @@ package ir
 import (
 	"go/token"
 	"go/types"
+	"strings"
 )
 
 type TypeDef struct {
@@ -48,16 +49,21 @@ func (n *TypeDef) Ref(refPos token.Pos) *TypeRef {
 }
 
 func (n *TypeDef) String() string {
-	comment := trimComment(n.Comment)
-	result := `<missing type obj>`
+	buf := &strings.Builder{}
+	buf.WriteString(trimComment(n.Comment))
+	buf.WriteString(directiveLinesString(n.Directives))
+
 	if n.TypeObj != nil {
-		result = toString(n.TypeObj)
+		buf.WriteString(toString(n.TypeObj))
+	} else {
+		buf.WriteString(`<missing type obj>`)
 	}
-	tail := ``
+
 	if len(n.Methods) > 0 {
-		tail = nlStr + linesString(n.Methods)
+		buf.WriteString(nlStr)
+		buf.WriteString(linesString(n.Methods))
 	}
-	return comment + result + tail
+	return buf.String()
 }
 
 func (n *TypeDef) Children(yield ChildYield) {

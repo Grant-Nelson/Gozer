@@ -401,6 +401,16 @@ func (it Iterator[T]) UntilError(f func(v T) error) error {
 	return nil
 }
 
+// Lines returns an iterator over the newline-terminated lines in the
+// given string.
+// The lines yielded by the iterator include their terminating newlines.
+// If s is empty, the iterator yields no lines at all.
+// If s does not end in a newline, the final yielded line will not end
+// in a newline.
+func Lines(s string) Iterator[string] {
+	return Iterator[string](strings.Lines(s))
+}
+
 // NotZero will return any value that is not zero.
 func NotZero[T comparable](it Iterator[T]) Iterator[T] {
 	return func(yield func(T) bool) {

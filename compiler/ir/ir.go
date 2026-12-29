@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/Grant-Nelson/Gozer/avail/assert"
+	"github.com/Grant-Nelson/Gozer/avail/iterator"
 	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/binaryOp"
 	"github.com/Grant-Nelson/Gozer/compiler/ir/enums/unaryOp"
 )
@@ -21,16 +22,19 @@ func Is[T any](v any) bool {
 }
 
 const (
-	indentStr = `  `
-	nlStr     = "\n"
+	indentStr          = `  `
+	nlStr              = "\n"
+	directivePrefixStr = `@`
 )
 
 func toTrimmedPrefix(t any) string {
-	e := toString(t)
-	e, _ = strings.CutPrefix(e, `global `)
-	e, _ = strings.CutPrefix(e, `def `)
-	e, _ = strings.CutPrefix(e, `var `)
-	return e
+	return iterator.Lines(toString(t)).
+		Select(func(s string) string {
+			s, _ = strings.CutPrefix(s, `global `)
+			s, _ = strings.CutPrefix(s, `def `)
+			s, _ = strings.CutPrefix(s, `var `)
+			return s
+		}).Join(``)
 }
 
 func csvString[E any, S ~[]E](s S) string {
@@ -50,8 +54,12 @@ func linesString[E any, S ~[]E](s S) string {
 	return strings.Join(elems, nlStr)
 }
 
+func prefixLines(s, prefix string) string {
+	return strings.ReplaceAll(s, nlStr, nlStr+prefix)
+}
+
 func indentInner(s string) string {
-	return strings.ReplaceAll(s, nlStr, nlStr+indentStr)
+	return prefixLines(s, indentStr)
 }
 
 func bodyString[E any, S ~[]E](body S) string {
@@ -116,6 +124,14 @@ func trimComment(c string) string {
 		c = c[:trim-3] + `...`
 	}
 	return `# ` + c + "\n"
+}
+
+func directiveLinesString[E any, S ~[]E](s S) string {
+	elems := make([]string, len(s))
+	for i, elem := range s {
+		elems[i] = directivePrefixStr + indentInner(toTrimmedPrefix(elem)) + nlStr
+	}
+	return strings.Join(elems, ``)
 }
 
 func CmpPos[T interface {

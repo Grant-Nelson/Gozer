@@ -17,38 +17,6 @@ type FuncDef struct {
 	// Directives attached to this function declaration.
 	Directives []Directive
 
-	// Atomic indicates that this function should NOT be broken up into
-	// flow control blocks, meaning that the scheduler running in one real
-	// thread environment should not swap goroutines.
-	//
-	// Atomic is based on the directive `//gozer:atomic` or `//go:nosplit`
-	// However, the function may still not be atomic if it contains blocking
-	// calls such as a send, receive, sleep, or lock. Calling a function
-	// on an interface that is not pinned to a package could be blocking so
-	// is treated as always blocking. That goes for calling a function on
-	// a generic type as well.
-	//
-	// For a target language like typescript, calling a non-atomic function
-	// from an atomic function will have a signature mismatch since the parameters
-	// and returns from a non-atomic function will have parameters and returns
-	// specifically designed for the schedular to call.
-	Atomic bool
-
-	// NoInline indicates the `//go:noinline` was attached to this function,
-	// meaning that calls to the function should not be inlined, overriding
-	// the usual optimization rules. This is typically only set via directive
-	// for special runtime functions or when debugging the compiler.
-	// Functions will be scanned to determine which ones can be inlined and
-	// all others will set this to true to indicate that the function can not
-	// be used inline.
-	NoInline bool
-
-	// NoRace indicates the `//go:norace` was attached to this function,
-	// meaning that the function's memory accesses must be ignored by the race
-	// detector. This is most commonly used in low-level code invoked at times
-	// when it is unsafe to call into the race detector runtime.
-	NoRace bool
-
 	// FuncObj is the object with the type information for the function.
 	FuncObj *types.Func
 
@@ -100,6 +68,7 @@ func (fn *FuncDef) Ref(refPos token.Pos) *FuncRef {
 func (fn *FuncDef) String() string {
 	buf := &strings.Builder{}
 	buf.WriteString(trimComment(fn.Comment))
+	buf.WriteString(directiveLinesString(fn.Directives))
 
 	if fn.FuncObj != nil {
 		buf.WriteString(`func `)
@@ -112,23 +81,12 @@ func (fn *FuncDef) String() string {
 		buf.WriteString(`<missing func object>`)
 	}
 
-	buf.WriteString(` `)
-	if fn.Atomic {
-		buf.WriteString(`<atomic> `)
-	}
-	if fn.NoInline {
-		buf.WriteString(`<no inline> `)
-	}
-	if fn.NoRace {
-		buf.WriteString(`<no race> `)
-	}
-
 	if len(fn.Blocks)+len(fn.AnonFuncs) <= 0 {
-		buf.WriteString(`{ }`)
+		buf.WriteString(` { }`)
 		return buf.String()
 	}
 
-	buf.WriteString(`{`)
+	buf.WriteString(` {`)
 
 	for _, block := range fn.Blocks {
 		buf.WriteString(nlStr)

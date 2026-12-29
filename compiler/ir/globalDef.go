@@ -51,6 +51,8 @@ func (n *GlobalDef) Ref(refPos token.Pos) *GlobalRef {
 func (n *GlobalDef) String() string {
 	buf := &strings.Builder{}
 	buf.WriteString(trimComment(n.Comment))
+	buf.WriteString(directiveLinesString(n.Directives))
+
 	if n.VarObj == nil {
 		buf.WriteString(`<missing global var obj>`)
 	} else if n.Blank() {
