@@ -718,6 +718,12 @@ func (c *converter) FromUnOp(in *ssa.UnOp) ir.Expr {
 }
 
 func (c *converter) FromPhi(phi *ssa.Phi) ir.Expr {
+
+	// TODO: Need to figure out how to handle when there are a list of phi
+	// and one of them has a call, receive, or anything that we need to
+	// cause a block split for since that split will disrupt the phi block
+	// jump index.
+
 	values := c.FromOperandSlice(phi.Edges)
 	return &ir.PhiExpr{
 		Hint:   phi.Comment,

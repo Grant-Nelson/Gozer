@@ -107,6 +107,9 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 		return false
 	}
 
+	// TODO: Evaluate the return to make sure there aren't too many operations
+	// or any operations that would cause problems when copied.
+
 	high := len(blk.Body) - 1
 	assert.Geq(high, 0)
 	ret, ok := blk.Body[high].(*ir.ReturnStmt)
@@ -143,14 +146,11 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt,
 	ret *ir.ReturnStmt, firstPhis []*ir.LocalDef, phiMap map[*ir.LocalDef]*ir.PhiExpr) {
 	fromBlk := gotoStmt.From()
-	ret2 := &ir.ReturnStmt{
-		ReturnPos: ret.ReturnPos,
-		FromBlock: fromBlk,
-		Results:   make([]ir.Expr, len(ret.Results)),
-	}
-	instructions := []ir.Stmt{ret2}
+	instructions := []ir.Stmt{}
+	c := ir.NewCloner()
 
-	localMap := map[*ir.PhiExpr]*ir.LocalDef{}
+	// Create any phi replacements that have to be done in a specific order.
+	localPhiMap := map[*ir.PhiExpr]*ir.LocalDef{}
 	for _, def := range firstPhis {
 		phi := phiMap[def]
 		v2 := def.VarObj
@@ -162,25 +162,25 @@ func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt,
 			Value:    phi.Values[index],
 			Readonly: true,
 		}
-		localMap[phi] = def2
+		localPhiMap[phi] = def2
+		instructions = append(instructions, def2)
 	}
 
-	// TODO: Need to walk and copy the result nodes so that the result
-	// is copied and local ref at any depth is replaced.
-
-	for i, r := range ret.Results {
-		v := r
-		if localRef, ok := r.(*ir.LocalRef); ok {
+	// Walk return and find the phi that need to be replaced during clone.
+	for n := range ir.WalkNodes(ret) {
+		if localRef, ok := n.(*ir.LocalRef); ok {
 			if phi, ok := phiMap[localRef.Def]; ok {
-				if def2, ok := localMap[phi]; ok {
-					v = def2
+				if def2, ok := localPhiMap[phi]; ok {
+					c.Lookup[n] = def2
 				} else {
-					v = phi.Values[index]
+					c.Lookup[n] = phi.Values[index]
 				}
 			}
 		}
-		ret2.Results[i] = v
 	}
+
+	// Create the clone of the return.
+	instructions = append(instructions, c.Clone(ret))
 
 	// Replace the goto with the new return.
 	assert.True(ir.Replace(fromBlk, gotoStmt, instructions...))

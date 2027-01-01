@@ -289,9 +289,9 @@ func TestConverter_CondFuncWithOp(t *testing.T) {
 		`func $.foo (cond bool, a int, b int) int {`,
 		`  block 0 (cond bool, a int, b int)<entry> {`,
 		`    if (ref var cond bool) {`,
-		`      return (ref var a int) + 1`, // TODO: FIX
+		`      return (ref var b int) + 1`,
 		`    } else {`,
-		`      return (ref var b int) + 1`, // TODO: FIX
+		`      return (ref var a int) + 1`,
 		`    }`,
 		`  }`,
 		`}`,
@@ -317,6 +317,31 @@ func TestConverter_CondFuncWithTuple(t *testing.T) {
 		`      return ref var b int, ref var a int`,
 		`    } else {`,
 		`      return ref var a int, ref var b int`,
+		`    }`,
+		`  }`,
+		`}`,
+	)
+}
+
+func TestConverter_CondFuncWithTupleAndOps(t *testing.T) {
+	checkFile(t,
+		`package t`,
+		``,
+		`func foo(cond bool, a, b int) (int, int) {`,
+		`	x, y := a, b`,
+		`	if cond {`,
+		`		x = b << 3`,
+		`       y = a + 5`,
+		`	}`,
+		`	return (x - 2) >> 3, y*2 + 1`,
+		`}`,
+	).remodel().irCheckFunc(`foo`,
+		`func $.foo (cond bool, a int, b int) (int, int) {`,
+		`  block 0 (cond bool, a int, b int)<entry> {`,
+		`    if (ref var cond bool) {`,
+		`      return (((ref var b int) << 3) - 2) >> 3, (((ref var a int) + 5) * 2) + 1`,
+		`    } else {`,
+		`      return ((ref var a int) - 2) >> 3, ((ref var b int) * 2) + 1`,
 		`    }`,
 		`  }`,
 		`}`,
