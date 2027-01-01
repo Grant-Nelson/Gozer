@@ -44,3 +44,9 @@ func (n *StmtListStmt) Add[T interface {
 		n.List = append(n.List, s)
 	}
 }
+
+func (n *StmtListStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.List = c.CloneSlice(n.List)
+	return n2
+}

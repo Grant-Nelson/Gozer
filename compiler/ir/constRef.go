@@ -27,3 +27,9 @@ func (n *ConstRef) Pos() token.Pos       { return n.RefPos }
 func (n *ConstRef) Type() types.Type     { return n.Def.Type() }
 func (n *ConstRef) Object() types.Object { return n.Def.ConstObj }
 func (n *ConstRef) String() string       { return `ref ` + toString(n.Def.Object()) }
+
+func (n *ConstRef) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Def = c.Copy(n.Def)
+	return n2
+}

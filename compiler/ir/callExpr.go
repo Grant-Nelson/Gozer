@@ -60,3 +60,11 @@ func (n *CallExpr) Children(yield ChildYield) {
 		YieldSlice(&n.Args, yield) &&
 		YieldNode(&n.Follow, yield)
 }
+
+func (n *CallExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Fun = c.Clone(n.Fun)
+	n2.Args = c.CloneSlice(n.Args)
+	n2.Follow = c.Copy(n.Follow)
+	return n2
+}

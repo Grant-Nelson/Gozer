@@ -1,3 +1,17 @@
+// inEmbedder is the instruction embedder.
+// It embeds instructions into another instruction when
+// doing so will not modify the results of the program but will save
+// a variable definition and reference, and produce smaller results.
+//
+// When some instructions are only used once, the value can be
+// moved (embedded) into the other instruction as a node.
+//
+// For example `x*y + 1` would create two instructions, `t0 = x*y; t1 = t0+1;`.
+// `t0` can be embedded into `t1` to make one instruction `t1 = (x*y)+1`.
+// This isn't standard SSA instructions, however, this is useful when
+// transpiling to a higher level language that does require register
+// assignment. It will not embed instructions like function calls to ensure
+// call ordering isn't changed.
 package inEmbedder
 
 import (
@@ -5,6 +19,7 @@ import (
 	"github.com/Grant-Nelson/Gozer/avail/faults"
 	"github.com/Grant-Nelson/Gozer/avail/logger"
 	"github.com/Grant-Nelson/Gozer/compiler/ir"
+	"github.com/Grant-Nelson/Gozer/compiler/modeler/remods"
 	"github.com/Grant-Nelson/Gozer/compiler/project"
 )
 
@@ -28,23 +43,12 @@ func New(cfg *Config) *InstructionEmbedder {
 	}
 }
 
-// InstructionEmbedder embeds instructions into another instruction when
-// doing so will not modify the results of the program but will save
-// a variable definition and reference, and produce smaller results.
-//
-// When some instructions are only used once, the value can be
-// moved (embedded) into the other instruction as a node.
-//
-// For example `x*y + 1` would create two instructions, `t0 = x*y; t1 = t0+1;`.
-// `t0` can be embedded into `t1` to make one instruction `t1 = (x*y)+1`.
-// This isn't standard SSA instructions, however, this is useful when
-// transpiling to a higher level language that does require register
-// assignment. It will not embed instructions like function calls to ensure
-// call ordering isn't changed.
 type InstructionEmbedder struct {
 	logger   *logger.Logger
 	errGroup *faults.ErrGroup
 }
+
+var _ remods.Remodeler = (*InstructionEmbedder)(nil)
 
 func (c *InstructionEmbedder) Remodel(pkg *project.Package) (con bool, err error) {
 	defer c.errGroup.Recover(&err)
@@ -56,12 +60,12 @@ func (c *InstructionEmbedder) Remodel(pkg *project.Package) (con bool, err error
 
 func remodelFunc(fn *ir.FuncDef) {
 	for {
-		embs := collectEmbeddableNodes(fn)
-		if len(embs) <= 0 {
+		emb := collectEmbeddableNodes(fn)
+		if len(emb) <= 0 {
 			return
 		}
 		replacements := map[ir.Node][]ir.Node{}
-		for def, ref := range embs {
+		for def, ref := range emb {
 			replacements[def] = nil
 			replacements[ref] = []ir.Node{def.Value}
 		}

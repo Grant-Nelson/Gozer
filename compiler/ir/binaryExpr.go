@@ -46,3 +46,10 @@ func (n *BinaryExpr) Children(yield ChildYield) {
 	_ = YieldNode(&n.X, yield) &&
 		YieldNode(&n.Y, yield)
 }
+
+func (n *BinaryExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.X = c.Clone(n.X)
+	n2.Y = c.Clone(n.Y)
+	return n2
+}

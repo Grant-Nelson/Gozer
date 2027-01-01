@@ -45,3 +45,10 @@ func (n *CaseClause) Children(yield ChildYield) {
 
 // IsDefault indicates if this is the default case for the switch.
 func (n *CaseClause) IsDefault() bool { return len(n.List) == 0 }
+
+func (n *CaseClause) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.List = c.CloneSlice(n.List)
+	n2.Body = c.CloneSlice(n.Body)
+	return n2
+}

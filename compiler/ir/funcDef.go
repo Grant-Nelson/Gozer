@@ -112,6 +112,15 @@ func (fn *FuncDef) Children(yield ChildYield) {
 		YieldSlice(&fn.AnonFuncs, yield)
 }
 
+func (fn *FuncDef) Clone(c *Cloner) Node {
+	fn2 := c.ShallowCopy(fn)
+	fn2.Directives = c.CloneSlice(fn.Directives)
+	fn2.Blocks = c.CloneSlice(fn.Blocks)
+	fn2.Nest = c.Copy(fn.Nest)
+	fn2.AnonFuncs = c.CloneSlice(fn.AnonFuncs)
+	return fn2
+}
+
 // Stub indicates this function is only a function stub defined without a function body.
 func (fn *FuncDef) Stub() bool { return len(fn.Blocks) <= 0 }
 

@@ -34,3 +34,10 @@ func (n *KeyValueExpr) Children(yield ChildYield) {
 	_ = YieldNode(&n.Key, yield) &&
 		YieldNode(&n.Value, yield)
 }
+
+func (n *KeyValueExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Key = c.Clone(n.Key)
+	n2.Value = c.Clone(n.Value)
+	return n2
+}

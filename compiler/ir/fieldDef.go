@@ -72,3 +72,10 @@ func (n *FieldDef) ChildCount() int { return len(n.Directives) }
 func (n *FieldDef) Children(yield ChildYield) {
 	_ = YieldSlice(&n.Directives, yield)
 }
+
+func (n *FieldDef) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Directives = c.CloneSlice(n.Directives)
+	n2.Parent = c.Copy(n.Parent)
+	return n2
+}

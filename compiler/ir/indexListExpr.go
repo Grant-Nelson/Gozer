@@ -44,3 +44,9 @@ func (n *IndexListExpr) Children(yield ChildYield) {
 	_ = YieldNode(&n.X, yield) &&
 		YieldSlice(&n.Indices, yield)
 }
+
+func (n *IndexListExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Indices = c.CloneSlice(n.Indices)
+	return n2
+}

@@ -26,6 +26,7 @@ func (n *BuiltinRef) Pos() token.Pos       { return n.RefPos }
 func (n *BuiltinRef) Type() types.Type     { return n.Builtin.Type() }
 func (n *BuiltinRef) Object() types.Object { return n.Builtin }
 func (n *BuiltinRef) String() string       { return toString(n.Builtin) }
+func (n *BuiltinRef) Clone(c *Cloner) Node { return c.ShallowCopy(n) }
 
 func NewBuiltin(name string, pos token.Pos) *BuiltinRef {
 	obj := types.Universe.Lookup(name)

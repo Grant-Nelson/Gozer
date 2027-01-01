@@ -27,6 +27,7 @@ var (
 func (*BasicLit) ExprNode() {}
 func (*BasicLit) StmtNode() {}
 
-func (n *BasicLit) Pos() token.Pos   { return n.ValuePos }
-func (n *BasicLit) Type() types.Type { return n.ValueType }
-func (n *BasicLit) String() string   { return toString(n.Value) }
+func (n *BasicLit) Pos() token.Pos       { return n.ValuePos }
+func (n *BasicLit) Type() types.Type     { return n.ValueType }
+func (n *BasicLit) String() string       { return toString(n.Value) }
+func (n *BasicLit) Clone(c *Cloner) Node { return c.ShallowCopy(n) }

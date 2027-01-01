@@ -49,3 +49,9 @@ func (n *FuncRef) String() string {
 	}
 	return fn
 }
+
+func (n *FuncRef) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Def = c.Copy(n.Def)
+	return n2
+}

@@ -16,7 +16,8 @@ var _ Stmt = (*InjectStmt)(nil)
 
 func (*InjectStmt) StmtNode() {}
 
-func (n *InjectStmt) Pos() token.Pos { return n.Source }
+func (n *InjectStmt) Pos() token.Pos       { return n.Source }
+func (n *InjectStmt) Clone(c *Cloner) Node { return c.ShallowCopy(n) }
 
 func (n *InjectStmt) String() string {
 	return `inject[` + toString(n.Injection) + `]`

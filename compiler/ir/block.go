@@ -68,6 +68,15 @@ func (n *Block) Children(yield ChildYield) {
 	_ = YieldSlice(&n.Body, yield)
 }
 
+func (n *Block) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Body = c.CloneSlice(n.Body)
+	n2.Prior = c.CopySlice(n.Prior)
+	n2.Prior = c.CopySlice(n.Prior)
+	n2.Params = c.CopySlice(n.Params)
+	return n2
+}
+
 // LastStmt gets the last statement in the block or nil if empty.
 func (n *Block) LastStmt() Stmt {
 	if max := len(n.Body) - 1; max >= 0 {

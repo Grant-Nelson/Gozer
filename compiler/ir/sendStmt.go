@@ -42,3 +42,12 @@ func (n *SendStmt) Children(yield ChildYield) {
 func (n *SendStmt) String() string {
 	return toString(n.Chan) + `<-` + toString(n.Value)
 }
+
+func (n *SendStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.FromBlock = c.Copy(n.FromBlock)
+	n2.Chan = c.Clone(n.Chan)
+	n2.Value = c.Clone(n.Value)
+	n2.Follow = c.Copy(n.Follow)
+	return n2
+}

@@ -28,3 +28,9 @@ func (n *ImportRef) Type() types.Type     { return n.Def.Type() }
 func (n *ImportRef) Object() types.Object { return n.Def.Object() }
 func (n *ImportRef) Decl() *ImportDef     { return n.Def }
 func (n *ImportRef) String() string       { return toString(n.Def) }
+
+func (n *ImportRef) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Def = c.Copy(n.Def)
+	return n2
+}

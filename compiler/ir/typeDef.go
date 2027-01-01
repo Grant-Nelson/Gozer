@@ -18,7 +18,7 @@ type TypeDef struct {
 
 	// Fields are the fields for this type is the type
 	// is has an underlying struct or for synthesized fields.
-	Fields []*VarDef
+	Fields []VarDef
 
 	// Methods are the functions that have this type or
 	// the pointer for this type as the receiver.
@@ -69,4 +69,12 @@ func (n *TypeDef) String() string {
 func (n *TypeDef) Children(yield ChildYield) {
 	_ = YieldSlice(&n.Directives, yield) &&
 		YieldSlice(&n.Methods, yield)
+}
+
+func (n *TypeDef) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Directives = c.CloneSlice(n.Directives)
+	n2.Fields = c.CloneSlice(n.Fields)
+	n2.Methods = c.CloneSlice(n.Methods)
+	return n2
 }

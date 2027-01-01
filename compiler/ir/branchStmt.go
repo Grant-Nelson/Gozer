@@ -24,9 +24,8 @@ type BranchStmt struct {
 }
 
 var (
-	_ Stmt   = (*BranchStmt)(nil)
-	_ Ref    = (*BranchStmt)(nil)
-	_ Parent = (*BranchStmt)(nil)
+	_ Stmt = (*BranchStmt)(nil)
+	_ Ref  = (*BranchStmt)(nil)
 )
 
 func (*BranchStmt) StmtNode() {}
@@ -37,16 +36,12 @@ func (n *BranchStmt) Object() types.Object { return n.Label }
 
 // Type returns the Label's type and, since the Labels don't have a type,
 // this will always return the Invalid type.
-func (n *BranchStmt) Type() types.Type { return n.Label.Type() }
+func (n *BranchStmt) Type() types.Type     { return n.Label.Type() }
+func (n *BranchStmt) Clone(c *Cloner) Node { return c.ShallowCopy(n) }
 
 func (n *BranchStmt) String() string {
 	if n.Label == nil {
 		return toString(n.Kind)
 	}
 	return toString(n.Kind) + ` ` + n.Label.Name()
-}
-
-func (n *BranchStmt) ChildCount() int { return 1 }
-func (n *BranchStmt) Children(yield ChildYield) {
-	_ = YieldNode(&n.Label, yield)
 }

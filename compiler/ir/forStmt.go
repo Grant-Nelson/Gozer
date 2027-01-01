@@ -51,3 +51,12 @@ func (n *ForStmt) Children(yield ChildYield) {
 func (n *ForStmt) IsWhile() bool {
 	return n.Init == nil && n.Post == nil
 }
+
+func (n *ForStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Init = c.Clone(n.Init)
+	n2.Cond = c.Clone(n.Cond)
+	n2.Post = c.Clone(n.Post)
+	n2.Body = c.CloneSlice(n.Body)
+	return n2
+}

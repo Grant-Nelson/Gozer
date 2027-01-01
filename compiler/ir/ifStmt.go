@@ -7,11 +7,14 @@ import (
 
 // IfStmt node that represents an if-statement.
 type IfStmt struct {
-	IfPos token.Pos // position of "if" keyword
-	Init  Stmt      // initialization statement; or nil
-	Cond  Expr      // condition
-	Body  []Stmt
-	Else  []Stmt
+	// IfPos is the position of "if" keyword.
+	IfPos token.Pos
+	// Init is the initialization statement; or nil
+	Init Stmt
+	// Cond is the switch condition of the if-statement.
+	Cond Expr
+	Body []Stmt
+	Else []Stmt
 }
 
 var (
@@ -53,4 +56,13 @@ func (n *IfStmt) Children(yield ChildYield) {
 		YieldNode(&n.Cond, yield) &&
 		YieldSlice(&n.Body, yield) &&
 		YieldSlice(&n.Else, yield)
+}
+
+func (n *IfStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Init = c.Clone(n.Init)
+	n2.Cond = c.Clone(n.Cond)
+	n2.Body = c.CloneSlice(n.Body)
+	n2.Else = c.CloneSlice(n.Else)
+	return n2
 }

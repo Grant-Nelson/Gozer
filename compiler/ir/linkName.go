@@ -25,7 +25,8 @@ var _ Directive = (*LinkName)(nil)
 
 func (*LinkName) DirectiveNode() {}
 
-func (n *LinkName) Pos() token.Pos { return n.LinkPos }
+func (n *LinkName) Pos() token.Pos       { return n.LinkPos }
+func (n *LinkName) Clone(c *Cloner) Node { return c.ShallowCopy(n) }
 
 func (n *LinkName) String() string {
 	return n.LocalName + ` => ` + n.RemotePath + `.` + n.RemoteName

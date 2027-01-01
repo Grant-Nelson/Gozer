@@ -25,3 +25,9 @@ func (n *DeferStmt) ChildCount() int { return 1 }
 func (n *DeferStmt) Children(yield ChildYield) {
 	_ = YieldNode(&n.Call, yield)
 }
+
+func (n *DeferStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Call = c.Clone(n.Call)
+	return n2
+}

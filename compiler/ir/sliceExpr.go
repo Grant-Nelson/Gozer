@@ -69,3 +69,12 @@ func (n *SliceExpr) Children(yield ChildYield) {
 		YieldNode(&n.High, yield) &&
 		YieldNode(&n.Max, yield)
 }
+
+func (n *SliceExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.X = c.Clone(n.X)
+	n2.Low = c.Clone(n.Low)
+	n2.High = c.Clone(n.High)
+	n2.Max = c.Clone(n.Max)
+	return n2
+}

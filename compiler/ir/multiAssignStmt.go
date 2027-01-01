@@ -35,3 +35,10 @@ func (n *MultiAssignStmt) Children(yield ChildYield) {
 	_ = YieldSlice(&n.Lhs, yield) &&
 		YieldSlice(&n.Rhs, yield)
 }
+
+func (n *MultiAssignStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Lhs = c.CloneSlice(n.Lhs)
+	n2.Rhs = c.CloneSlice(n.Rhs)
+	return n2
+}

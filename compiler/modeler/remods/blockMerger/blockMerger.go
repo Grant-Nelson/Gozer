@@ -82,6 +82,17 @@ func (m *blkMerger) mergeSimpleReturns(fn *ir.FuncDef) bool {
 	return changed
 }
 
+// allPriorsAreGotos checks that all prior are simple goto jumps and
+// not a send, receive, call, etc returns.
+func allPriorsAreGotos(blk *ir.Block) bool {
+	for _, p := range blk.Prior {
+		if _, ok := p.(*ir.GotoBlockStmt); !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 	if len(blk.Prior) <= 1 || len(blk.Follow) > 0 {
 		// If this only has one prior and it is possible to be merged then
@@ -89,17 +100,15 @@ func (m *blkMerger) mergeReturn(fn *ir.FuncDef, blk *ir.Block) bool {
 		// If this has any follows, it can't end in a return.
 		return false
 	}
-	high := len(blk.Body) - 1
-	assert.Geq(high, 0)
 
-	// Check that all prior are simple goto jumps and
-	// not a send, receive, call, etc returns.
-	for _, p := range blk.Prior {
-		if _, ok := p.(*ir.GotoBlockStmt); !ok {
-			return false
-		}
+	if !allPriorsAreGotos(blk) {
+		// All priors must be gotos so that they can be replaced
+		// without changing the program.
+		return false
 	}
 
+	high := len(blk.Body) - 1
+	assert.Geq(high, 0)
 	ret, ok := blk.Body[high].(*ir.ReturnStmt)
 	if !ok {
 		return false
@@ -155,6 +164,9 @@ func (m *blkMerger) mergeReturnPrior(index int, gotoStmt *ir.GotoBlockStmt,
 		}
 		localMap[phi] = def2
 	}
+
+	// TODO: Need to walk and copy the result nodes so that the result
+	// is copied and local ref at any depth is replaced.
 
 	for i, r := range ret.Results {
 		v := r

@@ -53,3 +53,9 @@ func (n *UnaryExpr) ChildCount() int { return 1 }
 func (n *UnaryExpr) Children(yield ChildYield) {
 	_ = YieldNode(&n.X, yield)
 }
+
+func (n *UnaryExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.X = c.Clone(n.X)
+	return n2
+}

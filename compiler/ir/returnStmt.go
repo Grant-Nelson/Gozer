@@ -38,3 +38,10 @@ func (n *ReturnStmt) String() string {
 	}
 	return `return ` + csvString(n.Results)
 }
+
+func (n *ReturnStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.FromBlock = c.Copy(n.FromBlock)
+	n2.Results = c.CloneSlice(n.Results)
+	return n2
+}

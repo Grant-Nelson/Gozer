@@ -42,3 +42,10 @@ func (n *IndexExpr) Children(yield ChildYield) {
 	_ = YieldNode(&n.X, yield) &&
 		YieldNode(&n.Index, yield)
 }
+
+func (n *IndexExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.X = c.Clone(n.X)
+	n2.Index = c.Clone(n.Index)
+	return n2
+}

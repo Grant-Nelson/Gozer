@@ -38,3 +38,9 @@ func (n *TypeRef) Pos() token.Pos       { return n.RefPos }
 func (n *TypeRef) Type() types.Type     { return n.Instance }
 func (n *TypeRef) Object() types.Object { return n.Def.TypeObj }
 func (n *TypeRef) String() string       { return toString(n.Instance) }
+
+func (n *TypeRef) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Def = c.Copy(n.Def)
+	return n2
+}

@@ -32,3 +32,10 @@ func (n *PanicStmt) ChildCount() int    { return 1 }
 func (n *PanicStmt) Children(yield ChildYield) {
 	_ = YieldNode(&n.Value, yield)
 }
+
+func (n *PanicStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.FromBlock = c.Copy(n.FromBlock)
+	n2.Value = c.Clone(n.Value)
+	return n2
+}

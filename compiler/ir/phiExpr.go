@@ -43,3 +43,10 @@ func (n *PhiExpr) ChildCount() int { return len(n.Values) }
 func (n *PhiExpr) Children(yield ChildYield) {
 	_ = YieldSlice(&n.Values, yield)
 }
+
+func (n *PhiExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Block = c.Copy(n.Block)
+	n2.Values = c.CloneSlice(n.Values)
+	return n2
+}

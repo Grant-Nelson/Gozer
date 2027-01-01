@@ -31,3 +31,9 @@ func (n *FieldRef) Type() types.Type     { return n.Def.Type() }
 func (n *FieldRef) Kind() types.VarKind  { return n.Def.Kind() }
 func (n *FieldRef) Object() types.Object { return n.Def.Object() }
 func (n *FieldRef) String() string       { return `field ref ` + toString(n.Object()) }
+
+func (n *FieldRef) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Def = c.Copy(n.Def)
+	return n2
+}

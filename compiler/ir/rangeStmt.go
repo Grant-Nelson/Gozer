@@ -56,3 +56,12 @@ func (n *RangeStmt) Children(yield ChildYield) {
 		YieldNode(&n.X, yield) &&
 		YieldSlice(&n.Body, yield)
 }
+
+func (n *RangeStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Key = c.Clone(n.Key)
+	n2.Value = c.Clone(n.Value)
+	n2.X = c.Clone(n.X)
+	n2.Body = c.CloneSlice(n.Body)
+	return n2
+}

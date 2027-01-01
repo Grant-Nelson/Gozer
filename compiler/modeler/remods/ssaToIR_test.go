@@ -210,6 +210,70 @@ func TestConverter_CondFunc(t *testing.T) {
 	)
 }
 
+func TestConverter_CondFuncWithOp_NoEmbedding(t *testing.T) {
+	c := checkFile(t,
+		`package t`,
+		``,
+		`func foo(cond bool, a, b int) int {`,
+		`	x := a`,
+		`	if cond {`,
+		`		x = b`,
+		`	}`,
+		`	return x + 1`,
+		`}`,
+	)
+	c.disableEmbedding = true
+	c.remodel().irCheckFunc(`foo`,
+		`func $.foo (cond bool, a int, b int) int {`,
+		`  block 0 (cond bool, a int, b int)<entry> {`,
+		`    if (ref var cond bool) {`,
+		`      goto 1`,
+		`    } else {`,
+		`      goto 1`,
+		`    }`,
+		`  }`,
+		`  block 1 ()<if.done> {`,
+		`    readonly var t0 int = Φ{ref var a int, ref var b int}`,
+		`    readonly var t1 int = (ref var t0 int) + 1`,
+		`    return ref var t1 int`,
+		`  }`,
+		`}`,
+	)
+}
+
+func TestConverter_CondFuncWithOp_NoMerging(t *testing.T) {
+	c := checkFile(t,
+		`package t`,
+		``,
+		`func foo(cond bool, a, b int) int {`,
+		`	x := a`,
+		`	if cond {`,
+		`		x = b`,
+		`	}`,
+		`	return x + 1`,
+		`}`,
+	)
+	c.disableBlockMerging = true
+	c.remodel().irCheckFunc(`foo`,
+		`func $.foo (cond bool, a int, b int) int {`,
+		`  block 0 (cond bool, a int, b int)<entry> {`,
+		`    if (ref var cond bool) {`,
+		`      goto 1`,
+		`    } else {`,
+		`      goto 2`,
+		`    }`,
+		`  }`,
+		`  block 1 ()<if.then> {`,
+		`    goto 2`,
+		`  }`,
+		`  block 2 ()<if.done> {`,
+		`    readonly var t0 int = Φ{ref var a int, ref var b int}`,
+		`    return (ref var t0 int) + 1`,
+		`  }`,
+		`}`,
+	)
+}
+
 func TestConverter_CondFuncWithOp(t *testing.T) {
 	checkFile(t,
 		`package t`,
@@ -225,9 +289,9 @@ func TestConverter_CondFuncWithOp(t *testing.T) {
 		`func $.foo (cond bool, a int, b int) int {`,
 		`  block 0 (cond bool, a int, b int)<entry> {`,
 		`    if (ref var cond bool) {`,
-		`      return (ref var a int) + 1`,
+		`      return (ref var a int) + 1`, // TODO: FIX
 		`    } else {`,
-		`      return (ref var b int) + 1`,
+		`      return (ref var b int) + 1`, // TODO: FIX
 		`    }`,
 		`  }`,
 		`}`,

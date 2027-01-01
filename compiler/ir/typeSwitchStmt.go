@@ -30,3 +30,11 @@ func (n *TypeSwitchStmt) Children(yield ChildYield) {
 		YieldNode(&n.Assign, yield) &&
 		YieldSlice(&n.Body, yield)
 }
+
+func (n *TypeSwitchStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Init = c.Clone(n.Init)
+	n2.Assign = c.Clone(n.Assign)
+	n2.Body = c.CloneSlice(n.Body)
+	return n2
+}

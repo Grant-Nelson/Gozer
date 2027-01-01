@@ -43,3 +43,9 @@ func (n *LabeledStmt) ChildCount() int { return 1 }
 func (n *LabeledStmt) Children(yield ChildYield) {
 	_ = YieldNode(&n.Stmt, yield)
 }
+
+func (n *LabeledStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Stmt = c.Clone(n.Stmt)
+	return n2
+}

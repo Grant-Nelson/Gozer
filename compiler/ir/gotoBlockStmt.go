@@ -47,6 +47,14 @@ func (n *GotoBlockStmt) String() string {
 	return fmt.Sprintf(`goto %s%s`, toBlk, args)
 }
 
+func (n *GotoBlockStmt) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.FromBlock = c.Copy(n.FromBlock)
+	n2.To = c.Copy(n.To)
+	n2.Args = c.CloneSlice(n.Args)
+	return n2
+}
+
 func NewGotoBlockStmt(pos token.Pos, from, to *Block, args ...Expr) *GotoBlockStmt {
 	return &GotoBlockStmt{
 		SrcPos:    pos,

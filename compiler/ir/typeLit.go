@@ -31,3 +31,9 @@ func (n *TypeLit) ChildCount() int { return len(n.Values) }
 func (n *TypeLit) Children(yield ChildYield) {
 	_ = YieldSlice(&n.Values, yield)
 }
+
+func (n *TypeLit) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Values = c.CloneSlice(n.Values)
+	return n2
+}

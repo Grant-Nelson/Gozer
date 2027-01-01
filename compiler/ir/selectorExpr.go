@@ -37,3 +37,9 @@ func (n *SelectorExpr) ChildCount() int  { return 1 }
 func (n *SelectorExpr) Children(yield ChildYield) {
 	_ = YieldNode(&n.X, yield)
 }
+
+func (n *SelectorExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.X = c.Clone(n.X)
+	return n2
+}

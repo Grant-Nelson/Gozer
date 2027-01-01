@@ -24,6 +24,14 @@ func (n *testNode) Children(yield ChildYield) {
 		YieldSlice(&n.S, yield)
 }
 
+func (n *testNode) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.X = c.Clone(n.X)
+	n2.Y = c.Clone(n.Y)
+	n2.S = c.CloneSlice(n.S)
+	return n2
+}
+
 func createTestTree() *testNode {
 	return &testNode{
 		N: `Miller`,

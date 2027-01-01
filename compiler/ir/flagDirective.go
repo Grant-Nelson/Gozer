@@ -18,7 +18,8 @@ var _ Directive = (*FlagDirective)(nil)
 
 func (*FlagDirective) DirectiveNode() {}
 
-func (n *FlagDirective) Pos() token.Pos { return n.FlagPos }
+func (n *FlagDirective) Pos() token.Pos       { return n.FlagPos }
+func (n *FlagDirective) Clone(c *Cloner) Node { return c.ShallowCopy(n) }
 
 func (n *FlagDirective) String() string {
 	if n.Value {

@@ -56,3 +56,9 @@ func (n *GlobalRef) String() string {
 	buf.WriteString(toString(n.Def.Type()))
 	return buf.String()
 }
+
+func (n *GlobalRef) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Def = c.Copy(n.Def)
+	return n2
+}

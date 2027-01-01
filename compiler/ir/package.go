@@ -83,6 +83,17 @@ func (p *Package) Children(yield ChildYield) {
 		YieldSlice(&p.Funcs, yield)
 }
 
+func (n *Package) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.Directives = c.CloneSlice(n.Directives)
+	n2.Imports = c.CloneSlice(n.Imports)
+	n2.Types = c.CloneSlice(n.Types)
+	n2.Consts = c.CloneSlice(n.Consts)
+	n2.Vars = c.CloneSlice(n.Vars)
+	n2.Funcs = c.CloneSlice(n.Funcs)
+	return n2
+}
+
 func (p *Package) AllFunc() iter.Seq[*FuncDef] {
 	var fnGroup func(fns []*FuncDef, yield func(*FuncDef) bool) bool
 	fnGroup = func(fns []*FuncDef, yield func(*FuncDef) bool) bool {

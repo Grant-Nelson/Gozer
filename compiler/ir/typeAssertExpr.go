@@ -46,3 +46,10 @@ func (n *TypeAssertExpr) Children(yield ChildYield) {
 	_ = YieldNode(&n.X, yield) &&
 		YieldNode(&n.AssertType, yield)
 }
+
+func (n *TypeAssertExpr) Clone(c *Cloner) Node {
+	n2 := c.ShallowCopy(n)
+	n2.X = c.Clone(n.X)
+	n2.AssertType = c.Clone(n.AssertType)
+	return n2
+}
