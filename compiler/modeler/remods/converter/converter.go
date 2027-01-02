@@ -773,6 +773,9 @@ func (c *converter) typeConversion(pos token.Pos, t types.Type, x ir.Expr) ir.Ex
 }
 
 func (c *converter) FromFuncRef(fn *ssa.Function) ir.Expr {
+
+	// TODO: Need to check the package the function is being called from.
+
 	if def, ok := c.functionMap[fn]; ok {
 		return def.Ref(fn.Pos())
 	}

@@ -639,7 +639,7 @@ func TestConverter_FmtImport(t *testing.T) {
 		`func foo() {`,
 		`	fmt.Println("Hello World")`,
 		`}`,
-	).remodel().irCheck(
+	).remodel().irCheckFunc(`foo`,
 		`package{`,
 		`  Name: t`,
 		// TODO: Finish
